@@ -1,6 +1,6 @@
-# API — Cycle de vie des collaborateurs (pour le Membre 2)
+# API — Cycle de vie des collaborateurs (pour les Membres 2 et 3)
 
-Toutes les routes sont sous `/api`, en JSON.
+Toutes les routes sont sous `/api`, en JSON. Référence fonctionnelle : `docs/cahier-des-charges.md` (EX-01 à EX-06).
 
 ## Conventions
 
@@ -20,29 +20,31 @@ Le backend vérifie que l'utilisateur existe, qu'il est actif et que son rôle c
 
 Les données de départ sont dans `data/db.seed.json` (versionné). Les modifications faites en utilisant l'appli vont dans `data/db.json`, qui n'est pas versionné. Pour revenir à l'état de départ : `npm run db:reset`.
 
-| x-user-id    | x-role   | Personne                                   |
-| ------------ | -------- | ------------------------------------------ |
-| `u-rh`       | RH       | Sophie Martin                              |
-| `u-it`       | IT       | Karim Benali                               |
-| `u-manager`  | MANAGER  | Julie Durand (équipe : Emma, Nicolas, Léa, Lucas) |
-| `u-manager2` | MANAGER  | Thomas Leroy (équipe : Chloé)              |
-| `u-admin`    | ADMIN    | Alex Admin                                 |
-| `u-employe`  | EMPLOYE  | Lucas Petit (demande au statut ACTIF)      |
+| x-user-id    | x-role   | Personne                                                |
+| ------------ | -------- | ------------------------------------------------------- |
+| `u-rh`       | RH       | Sophie Martin                                           |
+| `u-it`       | IT       | Karim Benali                                            |
+| `u-manager`  | MANAGER  | Julie Durand (équipe : Emma, Nicolas, Léa, Lucas)       |
+| `u-manager2` | MANAGER  | Thomas Leroy (équipe : Chloé)                           |
+| `u-admin`    | ADMIN    | Alex Admin                                              |
+| `u-employe`  | EMPLOYE  | Lucas Petit (ACTIF, récapitulatif, guide commencé 2/6)  |
+
+Demandes de démo : Emma (ENVOYEE), Nicolas (EN_PAUSE, ordinateur indisponible, demande d'achat), Chloé (REFUSEE), Léa (DEPART_PROGRAMME, boîte mail suivie par le manager), Lucas (ACTIF).
 
 ### Erreurs
 
 Toujours `{ "erreur": "message lisible en français" }`, avec :
 
-| Code | Signification                                             |
-| ---- | --------------------------------------------------------- |
-| 400  | Donnée manquante ou invalide (ex. motif absent)           |
-| 401  | Headers absents, rôle inconnu ou utilisateur inconnu      |
-| 403  | Rôle non autorisé pour cette action                       |
-| 404  | Introuvable (ou non visible pour ce rôle)                 |
-| 409  | Transition de statut interdite, email déjà utilisé        |
+| Code | Signification                                                        |
+| ---- | -------------------------------------------------------------------- |
+| 400  | Donnée manquante ou invalide (ex. motif absent, pays manquant)        |
+| 401  | Headers absents, rôle inconnu ou utilisateur inconnu                 |
+| 403  | Rôle non autorisé pour cette action, ou compte désactivé             |
+| 404  | Introuvable (ou non visible pour ce rôle)                            |
+| 409  | Action impossible dans l'état actuel (transition interdite, matériel non prêt, guide pas encore disponible…) |
 
 ```json
-{ "erreur": "Transition interdite : ENVOYEE → VALIDEE" }
+{ "erreur": "Impossible de valider : matériel non prêt — Ordinateur portable (INDISPONIBLE)" }
 ```
 
 ### Qui voit quelles demandes
@@ -57,19 +59,23 @@ Toujours `{ "erreur": "message lisible en français" }`, avec :
 
 ## Récapitulatif des routes
 
-| Méthode | Route                          | Rôles autorisés                          |
-| ------- | ------------------------------ | ---------------------------------------- |
-| GET     | `/api/moi`                     | Tous                                     |
-| GET     | `/api/utilisateurs`            | RH, IT, ADMIN                            |
-| GET     | `/api/demandes`                | Tous (filtré selon le rôle)              |
-| POST    | `/api/demandes`                | RH, ADMIN                                |
-| GET     | `/api/demandes/[id]`           | Tous (si la demande est visible)         |
-| POST    | `/api/demandes/[id]/statut`    | Selon la transition (voir tableau)       |
-| GET     | `/api/notifications`           | Tous                                     |
-| PATCH   | `/api/notifications/[id]`      | Tous (destinataire de la notification)   |
-| GET     | `/api/historique`              | ADMIN                                    |
-| POST    | `/api/taches/echeances`        | ADMIN                                    |
-| POST    | `/api/simuler/rappel-j7`       | ADMIN (démo jury)                        |
+| Méthode | Route                            | Rôles autorisés                          | Exigence |
+| ------- | -------------------------------- | ---------------------------------------- | -------- |
+| GET     | `/api/moi`                       | Tous                                     | —        |
+| GET     | `/api/utilisateurs`              | RH, IT, ADMIN                            | EX-01    |
+| GET     | `/api/demandes`                  | Tous (filtré selon le rôle)              | EX-02    |
+| POST    | `/api/demandes`                  | RH, ADMIN                                | EX-01    |
+| GET     | `/api/demandes/[id]`             | Tous (si la demande est visible)         | EX-02    |
+| PATCH   | `/api/demandes/[id]/materiel`    | IT, ADMIN                                | EX-01    |
+| POST    | `/api/demandes/[id]/statut`      | Selon la transition (voir tableau)       | EX-01…04 |
+| GET     | `/api/guide`                     | EMPLOYE (le sien) ; autres avec `?demandeId=` | EX-03 |
+| PATCH   | `/api/guide`                     | EMPLOYE (le sien), ADMIN avec `?demandeId=` | EX-03 |
+| GET     | `/api/boites-mail`               | IT, MANAGER (son équipe), ADMIN          | EX-04    |
+| GET     | `/api/notifications`             | Tous                                     | EX-03/04 |
+| PATCH   | `/api/notifications/[id]`        | Tous (destinataire de la notification)   | —        |
+| GET     | `/api/historique`                | ADMIN                                    | EX-02    |
+| POST    | `/api/taches/echeances`          | ADMIN                                    | EX-04    |
+| POST    | `/api/simuler/rappel-j7`         | ADMIN (démo jury)                        | EX-04    |
 
 ---
 
@@ -81,91 +87,87 @@ ENVOYEE → EN_COURS ⇄ EN_PAUSE
              └→ REFUSEE
 ```
 
-| Transition                   | Rôles autorisés                        | Corps requis                                        |
+| Transition                   | Rôles autorisés                        | Corps / conditions                                  |
 | ---------------------------- | -------------------------------------- | --------------------------------------------------- |
 | ENVOYEE → EN_COURS           | IT, ADMIN                              | —                                                   |
-| EN_COURS → EN_PAUSE          | IT, ADMIN                              | `motif` (+ `demandeInvestissement` si `MATERIEL_INDISPONIBLE`) |
+| EN_COURS → EN_PAUSE          | IT, ADMIN                              | `motif` obligatoire. Si `MATERIEL_INDISPONIBLE` : au moins un article vérifié INDISPONIBLE, `demandeInvestissement` (booléen, `true` par défaut) |
 | EN_PAUSE → EN_COURS          | IT, ADMIN                              | —                                                   |
-| EN_COURS → VALIDEE           | IT, ADMIN                              | —                                                   |
-| EN_COURS → REFUSEE           | IT, ADMIN                              | `motif`                                             |
-| VALIDEE → ACTIF              | IT, ADMIN                              | — (crée le compte EMPLOYE)                          |
-| ACTIF → DEPART_PROGRAMME     | RH, MANAGER (son équipe), ADMIN        | `dateFermeture`, `conservation` (facultatif)        |
+| EN_COURS → VALIDEE           | IT, ADMIN                              | **Tout le matériel doit être vérifié DISPONIBLE**   |
+| EN_COURS → REFUSEE           | IT, ADMIN                              | `motif` obligatoire                                 |
+| VALIDEE → ACTIF              | IT, ADMIN                              | `accesAccordes` facultatif (crée le compte, le récapitulatif et le guide) |
+| ACTIF → DEPART_PROGRAMME     | RH, MANAGER (son équipe), ADMIN        | `dateFermeture` ; facultatifs : `conservation`, `suiviPar`, `dureeSuiviBoiteMail` |
 | DEPART_PROGRAMME → FERME     | IT, ADMIN, ou automatique à la date    | —                                                   |
 
 ---
 
-## Détail des routes
-
-### `GET /api/moi`
-
-Renvoie l'utilisateur courant.
+## L'objet Demande
 
 ```json
 {
-  "id": "u-manager",
-  "nom": "Durand",
-  "prenom": "Julie",
-  "email": "julie.durand@flakt.example",
-  "identifiant": "julie.durand",
-  "role": "MANAGER",
-  "managerId": null,
-  "actif": true
+  "id": "1b7c…",
+  "collaborateur": {
+    "nom": "Garcia",
+    "prenom": "Nicolas",
+    "email": "nicolas.garcia@flakt.example",
+    "poste": "Technicien CVC",
+    "service": "Maintenance",
+    "pays": "France"
+  },
+  "besoinMateriel": [
+    { "id": "a1", "type": "ORDINATEUR", "libelle": "Ordinateur portable", "precision": "", "quantite": 1, "disponibilite": "INDISPONIBLE", "verifiePar": "u-it", "verifieLe": "2026-12-03T10:10:00.000Z" },
+    { "id": "a2", "type": "TELEPHONE", "libelle": "Téléphone", "precision": "", "quantite": 1, "disponibilite": "DISPONIBLE", "verifiePar": "u-it", "verifieLe": "2026-12-03T10:10:00.000Z" },
+    { "id": "a3", "type": "BADGE", "libelle": "Badge d'accès", "precision": "", "quantite": 1, "disponibilite": "A_VERIFIER", "verifiePar": null, "verifieLe": null }
+  ],
+  "utilisateurId": null,
+  "demandeurId": "u-rh",
+  "managerId": "u-manager",
+  "dateArrivee": "2026-12-10",
+  "statut": "EN_PAUSE",
+  "pause": {
+    "motif": "MATERIEL_INDISPONIBLE",
+    "depuis": "2026-12-03T10:15:00.000Z",
+    "demandeInvestissement": true,
+    "articlesIndisponibles": [{ "id": "a1", "type": "ORDINATEUR", "libelle": "Ordinateur portable", "quantite": 1 }]
+  },
+  "motifRefus": null,
+  "recapitulatif": null,
+  "guide": null,
+  "depart": null,
+  "anonymise": false,
+  "creeLe": "2026-12-03T10:00:00.000Z",
+  "modifieLe": "2026-12-03T10:15:00.000Z"
 }
 ```
 
-### `GET /api/utilisateurs?role=MANAGER`
+- **`besoinMateriel[].disponibilite`** : `A_VERIFIER` (à la création), puis `DISPONIBLE` ou `INDISPONIBLE` (vérifié par l'IT).
+- **Types de matériel** : `ORDINATEUR`, `ECRAN`, `TELEPHONE`, `BADGE`, `CLAVIER_SOURIS`, `CASQUE`, `AUTRE` (avec `precision`).
 
-**Rôles :** RH, IT, ADMIN. Paramètre `role` facultatif (utile pour la liste déroulante des managers dans le formulaire RH).
-
-```json
-[
-  { "id": "u-manager", "nom": "Durand", "prenom": "Julie", "email": "julie.durand@flakt.example", "identifiant": "julie.durand", "role": "MANAGER", "managerId": null, "actif": true },
-  { "id": "u-manager2", "nom": "Leroy", "prenom": "Thomas", "email": "thomas.leroy@flakt.example", "identifiant": "thomas.leroy", "role": "MANAGER", "managerId": null, "actif": true }
-]
-```
-
-### `GET /api/demandes?statut=EN_COURS`
-
-**Rôles :** tous (chacun ne reçoit que ce qu'il peut voir). Paramètre `statut` facultatif. Triées de la plus récente à la plus ancienne.
-
-Réponse : un tableau d'objets **Demande** :
+Après l'activation, **`recapitulatif`** (EX-03) :
 
 ```json
-[
-  {
-    "id": "1b7c…",
-    "collaborateur": {
-      "nom": "Garcia",
-      "prenom": "Nicolas",
-      "email": "nicolas.garcia@flakt.example",
-      "poste": "Technicien CVC",
-      "service": "Maintenance"
-    },
-    "utilisateurId": null,
-    "demandeurId": "u-rh",
-    "managerId": "u-manager",
-    "dateArrivee": "2026-12-10",
-    "statut": "EN_PAUSE",
-    "pause": {
-      "motif": "MATERIEL_INDISPONIBLE",
-      "depuis": "2026-12-03T10:15:00.000Z",
-      "demandeInvestissement": {
-        "materiel": "Ordinateur portable",
-        "quantite": 1,
-        "montantEstime": 1200,
-        "justification": "Plus de portable en stock"
-      }
-    },
-    "motifRefus": null,
-    "depart": null,
-    "anonymise": false,
-    "creeLe": "2026-12-03T10:00:00.000Z",
-    "modifieLe": "2026-12-03T10:15:00.000Z"
-  }
-]
+"recapitulatif": {
+  "genereLe": "2026-12-03T11:00:00.000Z",
+  "identifiant": "lucas.petit",
+  "email": "lucas.petit@flakt.example",
+  "poste": "Développeur",
+  "service": "Informatique",
+  "pays": "Maroc",
+  "dateArrivee": "2026-12-03",
+  "manager": { "id": "u-manager", "prenom": "Julie", "nom": "Durand" },
+  "accesAccordes": ["Session Windows", "Messagerie Outlook", "Microsoft Teams", "Intranet FläktGroup"],
+  "materielRemis": ["1 × Ordinateur portable", "1 × Écran", "1 × Casque"],
+  "prochainesEtapes": [
+    "Première connexion le 2026-12-03 avec l'identifiant lucas.petit",
+    "Changer le mot de passe temporaire dès la première connexion",
+    "Récupérer le matériel auprès de l'IT : 1 × Ordinateur portable, 1 × Écran, 1 × Casque",
+    "Rencontrer son manager : Julie Durand",
+    "Suivre le guide de prise en main dans son espace"
+  ],
+  "envoyeA": ["MANAGER", "RH", "EMPLOYE"]
+}
 ```
 
-Une demande avec un départ programmé contient :
+Après la programmation du départ, **`depart`** (EX-04) :
 
 ```json
 "depart": {
@@ -176,15 +178,46 @@ Une demande avec un départ programmé contient :
   "programmePar": "u-manager",
   "rappelEnvoye": false,
   "compteDesactiveLe": null,
-  "boiteMailSuivieJusquau": "2027-03-08"
+  "suiviPar": { "type": "MANAGER", "utilisateurId": "u-manager", "libelle": "Julie Durand" },
+  "dureeSuiviBoiteMail": 60,
+  "suiviBoiteMailJusquau": "2027-02-06",
+  "etatBoiteMail": "ACTIVE"
 }
 ```
 
-### `POST /api/demandes`
+- **`suiviPar`** : `{ "type": "MANAGER", "utilisateurId", "libelle" }` ou `{ "type": "REDIRECTION", "adresse", "libelle" }`.
+- **`etatBoiteMail`** : `ACTIVE` (avant la fermeture) → `SUIVIE` (compte désactivé, mails suivis) → `FERMEE` (fin du suivi).
 
-**Rôles :** RH, ADMIN. Crée une demande d'arrivée au statut `ENVOYEE`.
+---
 
-Corps :
+## Détail des routes
+
+### `GET /api/moi`
+
+Renvoie l'utilisateur courant.
+
+```json
+{ "id": "u-manager", "nom": "Durand", "prenom": "Julie", "email": "julie.durand@flakt.example", "identifiant": "julie.durand", "role": "MANAGER", "managerId": null, "actif": true }
+```
+
+### `GET /api/utilisateurs?role=MANAGER`
+
+**Rôles :** RH, IT, ADMIN. Paramètre `role` facultatif (liste déroulante des managers dans le formulaire RH).
+
+```json
+[
+  { "id": "u-manager", "nom": "Durand", "prenom": "Julie", "email": "julie.durand@flakt.example", "identifiant": "julie.durand", "role": "MANAGER", "managerId": null, "actif": true },
+  { "id": "u-manager2", "nom": "Leroy", "prenom": "Thomas", "email": "thomas.leroy@flakt.example", "identifiant": "thomas.leroy", "role": "MANAGER", "managerId": null, "actif": true }
+]
+```
+
+### `GET /api/demandes?statut=EN_COURS`
+
+**Rôles :** tous (chacun ne reçoit que ce qu'il peut voir). `statut` facultatif. Triées de la plus récente à la plus ancienne. Renvoie un tableau d'objets **Demande**.
+
+### `POST /api/demandes` — formulaire RH (EX-01)
+
+**Rôles :** RH, ADMIN. Crée une demande au statut `ENVOYEE`.
 
 ```json
 {
@@ -193,43 +226,71 @@ Corps :
     "prenom": "Emma",
     "email": "emma.moreau@flakt.example",
     "poste": "Ingénieure R&D",
-    "service": "Recherche"
+    "service": "Recherche",
+    "pays": "Suède"
   },
   "managerId": "u-manager",
-  "dateArrivee": "2026-12-17"
+  "dateArrivee": "2026-12-17",
+  "besoinMateriel": [
+    "ORDINATEUR",
+    { "type": "ECRAN", "quantite": 2 },
+    { "type": "AUTRE", "precision": "Station d'accueil" }
+  ]
 }
 ```
 
-- `nom`, `prenom`, `email`, `poste`, `dateArrivee` (format `AAAA-MM-JJ`) et `managerId` (un MANAGER actif) sont obligatoires. `service` est facultatif.
+- **Obligatoires** : `nom`, `prenom`, `email`, `poste`, `pays`, `managerId` (MANAGER actif), `dateArrivee` (`AAAA-MM-JJ`), `besoinMateriel` (liste, éventuellement vide `[]`).
+- **Un article** est soit une chaîne (`"BADGE"`), soit `{ "type", "quantite" (1 par défaut), "precision" (obligatoire pour AUTRE) }`.
+- **`service`** est facultatif.
 
-Réponse `201` : l'objet **Demande** créé.
+Réponse `201` : la **Demande** créée. Les articles ont les ids `a1`, `a2`… et sont `A_VERIFIER`.
 
 ### `GET /api/demandes/[id]`
 
-**Rôles :** tous, si la demande est visible (sinon `404`). Renvoie la demande **avec son historique** (du plus ancien au plus récent), ce qui permet d'afficher la frise de suivi.
+**Rôles :** tous, si la demande est visible (sinon `404`). Renvoie la demande **avec son historique** (du plus ancien au plus récent), pour la frise de suivi (EX-02).
 
 ```json
 {
   "id": "1b7c…",
-  "collaborateur": { "nom": "Garcia", "prenom": "Nicolas", "email": "nicolas.garcia@flakt.example", "poste": "Technicien CVC", "service": "Maintenance" },
   "statut": "EN_PAUSE",
   "…": "autres champs de la Demande",
   "historique": [
-    { "id": "h1", "demandeId": "1b7c…", "acteurId": "u-rh", "date": "2026-12-03T10:00:00.000Z", "ancienStatut": null, "nouveauStatut": "ENVOYEE", "motif": null, "demandeInvestissement": null },
-    { "id": "h2", "demandeId": "1b7c…", "acteurId": "u-it", "date": "2026-12-03T10:05:00.000Z", "ancienStatut": "ENVOYEE", "nouveauStatut": "EN_COURS", "motif": null, "demandeInvestissement": null },
-    { "id": "h3", "demandeId": "1b7c…", "acteurId": "u-it", "date": "2026-12-03T10:15:00.000Z", "ancienStatut": "EN_COURS", "nouveauStatut": "EN_PAUSE", "motif": "MATERIEL_INDISPONIBLE",
-      "demandeInvestissement": { "materiel": "Ordinateur portable", "quantite": 1, "montantEstime": 1200, "justification": "Plus de portable en stock" } }
+    { "id": "h1", "demandeId": "1b7c…", "acteurId": "u-rh", "date": "2026-12-03T10:00:00.000Z", "ancienStatut": null, "nouveauStatut": "ENVOYEE", "motif": null, "demandeInvestissement": null, "articlesIndisponibles": null },
+    { "id": "h2", "demandeId": "1b7c…", "acteurId": "u-it", "date": "2026-12-03T10:05:00.000Z", "ancienStatut": "ENVOYEE", "nouveauStatut": "EN_COURS", "motif": null, "demandeInvestissement": null, "articlesIndisponibles": null },
+    { "id": "h3", "demandeId": "1b7c…", "acteurId": "u-it", "date": "2026-12-03T10:15:00.000Z", "ancienStatut": "EN_COURS", "nouveauStatut": "EN_PAUSE", "motif": "MATERIEL_INDISPONIBLE", "demandeInvestissement": true,
+      "articlesIndisponibles": [{ "id": "a1", "type": "ORDINATEUR", "libelle": "Ordinateur portable", "quantite": 1 }] }
   ]
 }
 ```
 
 `acteurId` vaut `"systeme"` pour les fermetures automatiques.
 
+### `PATCH /api/demandes/[id]/materiel` — vérification du matériel (EX-01)
+
+**Rôles :** IT, ADMIN. Possible quand la demande est `EN_COURS` ou `EN_PAUSE` (par exemple quand le matériel commandé arrive). Sinon `409`.
+
+```json
+{
+  "articles": [
+    { "id": "a1", "disponibilite": "INDISPONIBLE" },
+    { "id": "a2", "disponibilite": "DISPONIBLE" }
+  ]
+}
+```
+
+Réponse : la **Demande** mise à jour. `404` si un id d'article n'existe pas.
+
+**Parcours type :**
+1. L'IT prend en charge la demande (`EN_COURS`).
+2. Il vérifie chaque article.
+3. Si un article manque : pause `MATERIEL_INDISPONIBLE` avec `demandeInvestissement: true`.
+4. Quand le matériel arrive : l'article passe `DISPONIBLE`, puis reprise (`EN_COURS`), puis `VALIDEE`.
+
 ### `POST /api/demandes/[id]/statut`
 
 Change le statut. Les droits dépendent de la transition (voir le tableau plus haut).
 
-**Prise en charge / reprise / validation / activation / fermeture** (IT) :
+**Prise en charge / reprise / validation / fermeture** (IT) :
 
 ```json
 { "nouveauStatut": "EN_COURS" }
@@ -241,19 +302,10 @@ Change le statut. Les droits dépendent de la transition (voir le tableau plus h
 { "nouveauStatut": "EN_PAUSE", "motif": "En attente du contrat signé" }
 ```
 
-**Pause pour matériel indisponible** (IT). `demandeInvestissement.materiel` est obligatoire, `quantite` vaut 1 par défaut, `montantEstime` et `justification` sont facultatifs :
+**Pause pour matériel indisponible** (IT). Il faut au moins un article vérifié `INDISPONIBLE`. Les articles concernés sont recopiés dans `pause.articlesIndisponibles`. Avec `demandeInvestissement: true` (valeur par défaut), les ADMIN reçoivent une notification `DEMANDE_INVESTISSEMENT` :
 
 ```json
-{
-  "nouveauStatut": "EN_PAUSE",
-  "motif": "MATERIEL_INDISPONIBLE",
-  "demandeInvestissement": {
-    "materiel": "Ordinateur portable",
-    "quantite": 1,
-    "montantEstime": 1200,
-    "justification": "Plus de portable en stock"
-  }
-}
+{ "nouveauStatut": "EN_PAUSE", "motif": "MATERIEL_INDISPONIBLE", "demandeInvestissement": true }
 ```
 
 **Refus** (IT) :
@@ -262,26 +314,104 @@ Change le statut. Les droits dépendent de la transition (voir le tableau plus h
 { "nouveauStatut": "REFUSEE", "motif": "Poste non budgété" }
 ```
 
-**Programmer un départ** (RH, MANAGER de l'équipe, ADMIN). `dateFermeture` au format `AAAA-MM-JJ`, aujourd'hui ou plus tard. `conservation` vaut `STANDARD` (30 jours, par défaut) ou `LONGUE` (90 jours) :
+**Activation** (IT). `accesAccordes` est facultatif ; sans lui, on prend les accès par défaut (Session Windows, Messagerie Outlook, Microsoft Teams, Intranet FläktGroup) :
 
 ```json
-{ "nouveauStatut": "DEPART_PROGRAMME", "dateFermeture": "2026-12-31", "conservation": "STANDARD" }
+{ "nouveauStatut": "ACTIF", "accesAccordes": ["Session Windows", "Messagerie Outlook", "VPN"] }
 ```
+
+Effets de l'activation :
+- le compte EMPLOYE est créé (identifiant `prenom.nom`) ;
+- l'objet `recapitulatif` est rempli ;
+- le guide est créé ;
+- une notification `RECAPITULATIF` est envoyée **au manager, aux RH (tout le rôle) et à l'employé**.
+
+**Programmer un départ** (RH, MANAGER de l'équipe, ADMIN) :
+
+```json
+{
+  "nouveauStatut": "DEPART_PROGRAMME",
+  "dateFermeture": "2026-12-31",
+  "conservation": "STANDARD",
+  "suiviPar": "MANAGER",
+  "dureeSuiviBoiteMail": 30
+}
+```
+
+| Champ                 | Obligatoire | Valeurs                                                                 |
+| --------------------- | ----------- | ----------------------------------------------------------------------- |
+| `dateFermeture`       | oui         | `AAAA-MM-JJ`, aujourd'hui ou plus tard                                  |
+| `conservation`        | non         | `STANDARD` (30 j, par défaut) ou `LONGUE` (90 j)                        |
+| `suiviPar`            | non         | `"MANAGER"` (par défaut) ou une adresse email de redirection            |
+| `dureeSuiviBoiteMail` | non         | nombre de jours après la fermeture, 30 par défaut, au plus la durée de conservation |
 
 Réponse `200` : la demande mise à jour et l'entrée d'historique créée :
 
 ```json
 {
-  "demande": { "id": "1b7c…", "statut": "REFUSEE", "motifRefus": "Poste non budgété", "…": "…" },
-  "historique": { "id": "h4", "demandeId": "1b7c…", "acteurId": "u-it", "date": "2026-12-03T11:00:00.000Z", "ancienStatut": "EN_COURS", "nouveauStatut": "REFUSEE", "motif": "Poste non budgété", "demandeInvestissement": null }
+  "demande": { "id": "1b7c…", "statut": "DEPART_PROGRAMME", "depart": { "…": "…" } },
+  "historique": { "id": "h9", "demandeId": "1b7c…", "acteurId": "u-manager", "date": "…", "ancienStatut": "ACTIF", "nouveauStatut": "DEPART_PROGRAMME", "motif": null, "demandeInvestissement": null, "articlesIndisponibles": null }
 }
 ```
 
-Effets automatiques :
+À la fermeture (FERME) :
+- le compte est désactivé et `etatBoiteMail` passe à `SUIVIE` ;
+- si le manager suit la boîte, il reçoit une notification `SUIVI_BOITE_MAIL` ;
+- s'il y a une redirection, c'est l'IT qui la reçoit.
 
-- **ACTIF** : crée le compte EMPLOYE (identifiant `prenom.nom`), remplit `utilisateurId` et envoie un **récapitulatif** au manager.
-- **DEPART_PROGRAMME** : calcule `dateSuppressionPrevue = dateFermeture + 30 ou 90 jours`.
-- **FERME** : désactive le compte ; la boîte mail reste suivie jusqu'à `dateSuppressionPrevue`.
+### `GET /api/guide` — guide de prise en main (EX-03, page du Membre 3)
+
+**Rôles :**
+- **EMPLOYE** : reçoit son propre guide, sans paramètre.
+- **Autres rôles** : ajouter `?demandeId=…`, si la demande est visible. Le manager peut ainsi suivre la progression d'un membre de son équipe.
+
+`409` si le compte n'est pas encore activé.
+
+```json
+{
+  "demandeId": "1b7c…",
+  "etapes": [
+    { "id": "premiere-connexion", "titre": "Se connecter pour la première fois", "description": "Connectez-vous avec l'identifiant indiqué dans votre récapitulatif, puis changez votre mot de passe temporaire.", "ordre": 1, "terminee": true, "termineeLe": "2026-12-03T11:05:00.000Z" },
+    { "id": "securite", "titre": "Sécuriser son compte", "description": "Activez la double authentification sur votre téléphone.", "ordre": 2, "terminee": false, "termineeLe": null }
+  ],
+  "progression": { "terminees": 1, "total": 6, "pourcentage": 17 },
+  "termine": false,
+  "termineLe": null
+}
+```
+
+Les 6 étapes ont pour ids : `premiere-connexion`, `securite`, `messagerie`, `materiel`, `espace`, `manager`.
+
+### `PATCH /api/guide`
+
+**Rôles :** EMPLOYE (son guide). ADMIN avec `?demandeId=…`. Les autres rôles reçoivent `403`.
+
+```json
+{ "etapeId": "securite", "terminee": true }
+```
+
+- `terminee` vaut `true` par défaut ; `false` décoche l'étape.
+- Réponse : le guide mis à jour, au même format que `GET`.
+- Quand toutes les étapes sont terminées, `termine` passe à `true` et le manager reçoit une notification `GUIDE_TERMINE`.
+
+### `GET /api/boites-mail` — suivi des boîtes mail (EX-04)
+
+**Rôles :** IT et ADMIN (tous les départs), MANAGER (son équipe). Triées par date de fermeture.
+
+```json
+[
+  {
+    "demandeId": "1b7c…",
+    "collaborateur": { "nom": "Fontaine", "prenom": "Léa", "email": "lea.fontaine@flakt.example" },
+    "statut": "DEPART_PROGRAMME",
+    "dateFermeture": "2026-12-08",
+    "suiviPar": { "type": "MANAGER", "utilisateurId": "u-manager", "libelle": "Julie Durand" },
+    "dureeSuiviBoiteMail": 60,
+    "suiviBoiteMailJusquau": "2027-02-06",
+    "etatBoiteMail": "ACTIVE"
+  }
+]
+```
 
 ### `GET /api/notifications`
 
@@ -302,33 +432,39 @@ Effets automatiques :
 ]
 ```
 
-Valeurs possibles de `type` : `NOUVELLE_DEMANDE`, `CHANGEMENT_STATUT`, `DEMANDE_INVESTISSEMENT`, `RECAPITULATIF`, `RAPPEL_FERMETURE`.
+| `type`                   | Quand                                             | Destinataires                       |
+| ------------------------ | ------------------------------------------------- | ----------------------------------- |
+| `NOUVELLE_DEMANDE`       | Création d'une demande                            | IT, manager                         |
+| `CHANGEMENT_STATUT`      | Chaque changement de statut                       | Demandeur, manager, employé         |
+| `DEMANDE_INVESTISSEMENT` | Pause matériel avec demande d'achat               | ADMIN                               |
+| `RECAPITULATIF`          | Activation du compte                              | Manager, RH, employé                |
+| `RAPPEL_FERMETURE`       | 7 jours avant la fermeture                        | IT, manager                         |
+| `SUIVI_BOITE_MAIL`       | Fermeture du compte                               | Manager (suivi) ou IT (redirection) |
+| `BOITE_MAIL_FERMEE`      | Fin du suivi de la boîte mail                     | IT, manager                         |
+| `GUIDE_TERMINE`          | L'employé a terminé son guide                     | Manager                             |
 
 ### `PATCH /api/notifications/[id]`
 
 **Rôles :** tous (il faut être le destinataire). Marque la notification comme lue **pour l'utilisateur courant**.
 
-Corps :
-
 ```json
 { "lue": true }
 ```
 
-Réponse : la notification avec `"lue": true`.
-
 ### `GET /api/historique`
 
-**Rôles :** ADMIN. Renvoie le journal global de tous les changements de statut, du plus récent au plus ancien. Chaque élément a le même format que dans `GET /api/demandes/[id]`.
+**Rôles :** ADMIN. Journal global de tous les changements de statut, du plus récent au plus ancien.
 
 ### `POST /api/taches/echeances`
 
 **Rôles :** ADMIN. Traite les échéances :
 
-- envoie un **rappel** à l'IT et au manager 7 jours avant la fermeture ;
-- **ferme** les comptes dont la date de fermeture est arrivée ;
-- **anonymise** les demandes dont la `dateSuppressionPrevue` est passée : nom, email et identifiant deviennent `"Utilisateur supprimé"`, l'historique des statuts est conservé.
+- **rappel** à l'IT et au manager 7 jours avant la fermeture ;
+- **fermeture** des comptes à la date prévue (boîte mail → `SUIVIE`) ;
+- **fin du suivi** de la boîte mail à `suiviBoiteMailJusquau` (→ `FERMEE`) ;
+- **anonymisation** à `dateSuppressionPrevue` : nom, email et identifiant (récapitulatif compris) deviennent `"Utilisateur supprimé"`, l'historique des statuts est conservé.
 
-Ce traitement est aussi lancé **automatiquement** à chaque `GET /api/demandes` et `GET /api/notifications` : le front n'a rien à faire en temps normal.
+Le traitement est aussi lancé **automatiquement** à chaque `GET /api/demandes`, `GET /api/notifications` et `GET /api/boites-mail`.
 
 Corps facultatif, pour la démo : `date` simule une autre date du jour.
 
@@ -339,7 +475,7 @@ Corps facultatif, pour la démo : `date` simule une autre date du jour.
 Réponse :
 
 ```json
-{ "rappels": 0, "fermetures": 1, "anonymisations": 1 }
+{ "rappels": 0, "fermetures": 1, "boitesMailFermees": 1, "anonymisations": 1 }
 ```
 
 ### `POST /api/simuler/rappel-j7` (démo jury)
@@ -374,7 +510,7 @@ Erreurs : `404` si aucune demande en départ programmé, `409` si la demande don
 
 ## Tester l'API
 
-Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (57 vérifications). Le test modifie `data/db.json` : `npm run db:reset` ensuite pour revenir à l'état de départ.
+Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (97 vérifications). Le test modifie `data/db.json` : `npm run db:reset` ensuite pour revenir à l'état de départ.
 
 ---
 

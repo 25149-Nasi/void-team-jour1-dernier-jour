@@ -5,7 +5,7 @@
 
 import { copyFile } from "fs/promises";
 import { ecrireDb, modifierDb, CHEMIN_DB, CHEMIN_SEED } from "../lib/db.js";
-import { creerDemande, changerStatut, jourISO, ajouterJours } from "../lib/demandes.js";
+import { creerDemande, changerStatut, verifierMateriel, jourISO, ajouterJours } from "../lib/demandes.js";
 
 // Comptes de démo : ces ids sont à utiliser dans le header x-user-id
 // (le compte EMPLOYE "u-employe" est créé plus bas par l'activation d'une demande)
@@ -26,24 +26,27 @@ await ecrireDb({ utilisateurs, demandes: [], historique: [], notifications: [] }
 
 // 1. Demande tout juste envoyée
 await creerDemande(
-  { collaborateur: { nom: "Moreau", prenom: "Emma", email: "emma.moreau@flakt.example", poste: "Ingénieure R&D", service: "Recherche" }, managerId: "u-manager", dateArrivee: ajouterJours(aujourdHui, 14) },
+  { collaborateur: { nom: "Moreau", prenom: "Emma", email: "emma.moreau@flakt.example", poste: "Ingénieure R&D", service: "Recherche", pays: "Suède" }, managerId: "u-manager", dateArrivee: ajouterJours(aujourdHui, 14), besoinMateriel: ["ORDINATEUR", { type: "ECRAN", quantite: 2 }, "BADGE"] },
   RH,
 );
 
 // 2. Demande en pause : matériel indisponible, avec demande d'investissement
 const d2 = await creerDemande(
-  { collaborateur: { nom: "Garcia", prenom: "Nicolas", email: "nicolas.garcia@flakt.example", poste: "Technicien CVC", service: "Maintenance" }, managerId: "u-manager", dateArrivee: ajouterJours(aujourdHui, 7) },
+  { collaborateur: { nom: "Garcia", prenom: "Nicolas", email: "nicolas.garcia@flakt.example", poste: "Technicien CVC", service: "Maintenance", pays: "France" }, managerId: "u-manager", dateArrivee: ajouterJours(aujourdHui, 7), besoinMateriel: ["ORDINATEUR", "TELEPHONE", "BADGE"] },
   RH,
 );
 await changerStatut(d2.id, "EN_COURS", IT);
-await changerStatut(d2.id, "EN_PAUSE", IT, {
-  motif: "MATERIEL_INDISPONIBLE",
-  demandeInvestissement: { materiel: "Ordinateur portable", quantite: 1, montantEstime: 1200, justification: "Plus de portable en stock" },
-});
+// L'IT vérifie le matériel : l'ordinateur manque, une demande d'achat est lancée
+await verifierMateriel(d2.id, [
+  { id: "a1", disponibilite: "INDISPONIBLE" },
+  { id: "a2", disponibilite: "DISPONIBLE" },
+  { id: "a3", disponibilite: "DISPONIBLE" },
+], IT);
+await changerStatut(d2.id, "EN_PAUSE", IT, { motif: "MATERIEL_INDISPONIBLE", demandeInvestissement: true });
 
 // 3. Demande refusée
 const d3 = await creerDemande(
-  { collaborateur: { nom: "Roux", prenom: "Chloé", email: "chloe.roux@flakt.example", poste: "Commerciale", service: "Ventes" }, managerId: "u-manager2", dateArrivee: ajouterJours(aujourdHui, 30) },
+  { collaborateur: { nom: "Roux", prenom: "Chloé", email: "chloe.roux@flakt.example", poste: "Commerciale", service: "Ventes", pays: "Allemagne" }, managerId: "u-manager2", dateArrivee: ajouterJours(aujourdHui, 30), besoinMateriel: ["ORDINATEUR", "TELEPHONE"] },
   RH,
 );
 await changerStatut(d3.id, "EN_COURS", IT);
@@ -51,21 +54,27 @@ await changerStatut(d3.id, "REFUSEE", IT, { motif: "Poste non budgété" });
 
 // 4. Collaborateur actif avec départ programmé dans 5 jours (le rappel tombera au prochain traitement des échéances)
 const d4 = await creerDemande(
-  { collaborateur: { nom: "Fontaine", prenom: "Léa", email: "lea.fontaine@flakt.example", poste: "Assistante", service: "Administration" }, managerId: "u-manager", dateArrivee: aujourdHui },
+  { collaborateur: { nom: "Fontaine", prenom: "Léa", email: "lea.fontaine@flakt.example", poste: "Assistante", service: "Administration", pays: "France" }, managerId: "u-manager", dateArrivee: aujourdHui, besoinMateriel: ["ORDINATEUR", "BADGE"] },
   RH,
 );
 await changerStatut(d4.id, "EN_COURS", IT);
+await verifierMateriel(d4.id, [{ id: "a1", disponibilite: "DISPONIBLE" }, { id: "a2", disponibilite: "DISPONIBLE" }], IT);
 await changerStatut(d4.id, "VALIDEE", IT);
 await changerStatut(d4.id, "ACTIF", IT);
-await changerStatut(d4.id, "DEPART_PROGRAMME", MANAGER, { dateFermeture: ajouterJours(aujourdHui, 5), conservation: "LONGUE" });
+await changerStatut(d4.id, "DEPART_PROGRAMME", MANAGER, {
+  dateFermeture: ajouterJours(aujourdHui, 5),
+  conservation: "LONGUE",
+  dureeSuiviBoiteMail: 60, // suiviPar non précisé : le manager par défaut
+});
 
 // 5. Employé actif (Lucas Petit) : son compte est créé par l'activation, puis on lui donne
 //    l'id fixe "u-employe" pour que le front puisse l'utiliser facilement.
 const d5 = await creerDemande(
-  { collaborateur: { nom: "Petit", prenom: "Lucas", email: "lucas.petit@flakt.example", poste: "Développeur", service: "Informatique" }, managerId: "u-manager", dateArrivee: aujourdHui },
+  { collaborateur: { nom: "Petit", prenom: "Lucas", email: "lucas.petit@flakt.example", poste: "Développeur", service: "Informatique", pays: "Maroc" }, managerId: "u-manager", dateArrivee: aujourdHui, besoinMateriel: ["ORDINATEUR", "ECRAN", "CASQUE"] },
   RH,
 );
 await changerStatut(d5.id, "EN_COURS", IT);
+await verifierMateriel(d5.id, ["a1", "a2", "a3"].map((id) => ({ id, disponibilite: "DISPONIBLE" })), IT);
 await changerStatut(d5.id, "VALIDEE", IT);
 const { demande } = await changerStatut(d5.id, "ACTIF", IT);
 await modifierDb((db) => {
@@ -73,6 +82,9 @@ await modifierDb((db) => {
   db.utilisateurs.find((u) => u.id === ancienId).id = "u-employe";
   db.demandes.find((d) => d.id === d5.id).utilisateurId = "u-employe";
   for (const n of db.notifications) if (n.destinataireId === ancienId) n.destinataireId = "u-employe";
+  // Lucas a déjà terminé 2 étapes de son guide
+  const guide = db.demandes.find((d) => d.id === d5.id).guide;
+  guide.etapesTerminees = { "premiere-connexion": new Date().toISOString(), securite: new Date().toISOString() };
 });
 
 // On garde aussi une copie comme fichier de départ versionné (data/db.seed.json)

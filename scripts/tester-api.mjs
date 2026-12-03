@@ -88,18 +88,29 @@ await verifier("GET /api/demandes (MANAGER2) → seulement son équipe", appel("
 await verifier("GET /api/demandes (EMPLOYE) → seulement la sienne", appel("GET", "/api/demandes", EMPLOYE), 200, (d) => d.length === 1 && d[0].utilisateurId === "u-employe");
 await verifier("GET /api/demandes?statut=REFUSEE (IT) → filtrées", appel("GET", "/api/demandes?statut=REFUSEE", IT), 200, (d) => d.length >= 1 && d.every((x) => x.statut === "REFUSEE"));
 
-/* ---------- Création ---------- */
+/* ---------- Création (EX-01 : nom, poste, pays, manager, besoin matériel) ---------- */
 console.log("— Création d'une demande");
 const nouvelle = {
-  collaborateur: { nom: "Testeur", prenom: "Jean", email: `jean.testeur.${Date.now()}@flakt.example`, poste: "Testeur QA", service: "Qualité" },
+  collaborateur: { nom: "Testeur", prenom: "Jean", email: `jean.testeur.${Date.now()}@flakt.example`, poste: "Testeur QA", service: "Qualité", pays: "Espagne" },
   managerId: "u-manager",
   dateArrivee: dansJours(10),
+  besoinMateriel: ["ORDINATEUR", { type: "ECRAN", quantite: 2 }, { type: "AUTRE", precision: "Station d'accueil" }],
 };
+const sansChamp = (champ) => ({ ...nouvelle, collaborateur: { ...nouvelle.collaborateur, [champ]: "" } });
 await verifier("POST /api/demandes (IT) → 403", appel("POST", "/api/demandes", IT, nouvelle), 403);
-await verifier("POST /api/demandes sans email → 400", appel("POST", "/api/demandes", RH, { ...nouvelle, collaborateur: { ...nouvelle.collaborateur, email: "" } }), 400);
+await verifier("POST /api/demandes sans email → 400", appel("POST", "/api/demandes", RH, sansChamp("email")), 400);
+await verifier("POST /api/demandes sans pays → 400", appel("POST", "/api/demandes", RH, sansChamp("pays")), 400);
+await verifier("POST /api/demandes sans besoinMateriel → 400", appel("POST", "/api/demandes", RH, { ...nouvelle, besoinMateriel: undefined }), 400);
+await verifier("POST /api/demandes type de matériel inconnu → 400", appel("POST", "/api/demandes", RH, { ...nouvelle, besoinMateriel: ["FUSEE"] }), 400);
+await verifier("POST /api/demandes article AUTRE sans précision → 400", appel("POST", "/api/demandes", RH, { ...nouvelle, besoinMateriel: ["AUTRE"] }), 400);
 await verifier("POST /api/demandes manager invalide → 400", appel("POST", "/api/demandes", RH, { ...nouvelle, managerId: "u-it" }), 400);
 await verifier("POST /api/demandes JSON cassé → 400", appel("POST", "/api/demandes", RH, "{pas du json"), 400);
-const creee = await verifier("POST /api/demandes (RH) → 201 ENVOYEE", appel("POST", "/api/demandes", RH, nouvelle), 201, (d) => d.statut === "ENVOYEE" && d.id);
+const creee = await verifier(
+  "POST /api/demandes (RH) → 201, pays + 3 articles À VÉRIFIER",
+  appel("POST", "/api/demandes", RH, nouvelle),
+  201,
+  (d) => d.statut === "ENVOYEE" && d.collaborateur.pays === "Espagne" && d.besoinMateriel.length === 3 && d.besoinMateriel.every((a) => a.disponibilite === "A_VERIFIER") && d.besoinMateriel[2].libelle === "Station d'accueil",
+);
 const id = creee?.id;
 
 /* ---------- Détail ---------- */
@@ -108,57 +119,132 @@ await verifier("GET /api/demandes/[id] (IT) → historique de 1 entrée", appel(
 await verifier("GET /api/demandes/[id] (MANAGER2, autre équipe) → 404", appel("GET", `/api/demandes/${id}`, MANAGER2), 404);
 await verifier("GET /api/demandes/inexistante → 404", appel("GET", "/api/demandes/inexistante", ADMIN), 404);
 
-/* ---------- Changements de statut ---------- */
-console.log("— Changements de statut");
+/* ---------- Statuts et vérification du matériel ---------- */
+console.log("— Statuts et matériel");
 const statut = (qui, corps) => appel("POST", `/api/demandes/${id}/statut`, qui, corps);
+const materiel = (qui, articles) => appel("PATCH", `/api/demandes/${id}/materiel`, qui, { articles });
 await verifier("sans nouveauStatut → 400", statut(IT, {}), 400);
 await verifier("statut inconnu → 400", statut(IT, { nouveauStatut: "PERDUE" }), 400);
 await verifier("ENVOYEE → VALIDEE (transition interdite) → 409", statut(IT, { nouveauStatut: "VALIDEE" }), 409);
+await verifier("vérifier le matériel quand ENVOYEE → 409", materiel(IT, [{ id: "a1", disponibilite: "DISPONIBLE" }]), 409);
 await verifier("ENVOYEE → EN_COURS par RH → 403", statut(RH, { nouveauStatut: "EN_COURS" }), 403);
 await verifier("ENVOYEE → EN_COURS par IT → 200", statut(IT, { nouveauStatut: "EN_COURS" }), 200, (d) => d.demande.statut === "EN_COURS" && d.historique.ancienStatut === "ENVOYEE");
-await verifier("EN_PAUSE sans motif → 400", statut(IT, { nouveauStatut: "EN_PAUSE" }), 400);
-await verifier("EN_PAUSE MATERIEL_INDISPONIBLE sans investissement → 400", statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE" }), 400);
+await verifier("EN_COURS → VALIDEE avec matériel non vérifié → 409", statut(IT, { nouveauStatut: "VALIDEE" }), 409);
+await verifier("pause MATERIEL_INDISPONIBLE sans article indisponible → 409", statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE" }), 409);
+await verifier("PATCH matériel par RH → 403", materiel(RH, [{ id: "a1", disponibilite: "DISPONIBLE" }]), 403);
+await verifier("PATCH matériel disponibilité invalide → 400", materiel(IT, [{ id: "a1", disponibilite: "PEUT_ETRE" }]), 400);
+await verifier("PATCH matériel article inconnu → 404", materiel(IT, [{ id: "a9", disponibilite: "DISPONIBLE" }]), 404);
+await verifier("PATCH matériel liste vide → 400", materiel(IT, []), 400);
 await verifier(
-  "EN_PAUSE MATERIEL_INDISPONIBLE avec investissement → 200",
-  statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE", demandeInvestissement: { materiel: "Écran 27 pouces", quantite: 2, montantEstime: 500 } }),
+  "PATCH matériel (IT) : ordinateur INDISPONIBLE, le reste DISPONIBLE → 200",
+  materiel(IT, [{ id: "a1", disponibilite: "INDISPONIBLE" }, { id: "a2", disponibilite: "DISPONIBLE" }, { id: "a3", disponibilite: "DISPONIBLE" }]),
   200,
-  (d) => d.demande.pause.demandeInvestissement.quantite === 2,
+  (d) => d.besoinMateriel[0].disponibilite === "INDISPONIBLE" && d.besoinMateriel[0].verifiePar === "u-it",
 );
+await verifier("EN_PAUSE sans motif → 400", statut(IT, { nouveauStatut: "EN_PAUSE" }), 400);
+await verifier("pause MATERIEL_INDISPONIBLE demandeInvestissement non booléen → 400", statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE", demandeInvestissement: "oui" }), 400);
+await verifier(
+  "pause MATERIEL_INDISPONIBLE + demandeInvestissement = true → 200",
+  statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE", demandeInvestissement: true }),
+  200,
+  (d) => d.demande.pause.demandeInvestissement === true && d.demande.pause.articlesIndisponibles.length === 1 && d.historique.articlesIndisponibles[0].type === "ORDINATEUR",
+);
+await verifier("l'ADMIN reçoit la demande d'achat", appel("GET", "/api/notifications", ADMIN), 200, (d) => d.some((n) => n.type === "DEMANDE_INVESTISSEMENT" && n.demandeId === id));
+await verifier("PATCH matériel pendant la pause : ordinateur arrivé → 200", materiel(IT, [{ id: "a1", disponibilite: "DISPONIBLE" }]), 200, (d) => d.besoinMateriel.every((a) => a.disponibilite === "DISPONIBLE"));
 await verifier("EN_PAUSE → EN_COURS (reprise) → 200", statut(IT, { nouveauStatut: "EN_COURS" }), 200, (d) => d.demande.pause === null);
 await verifier("REFUSEE sans motif → 400", statut(IT, { nouveauStatut: "REFUSEE", motif: "   " }), 400);
-await verifier("EN_COURS → VALIDEE → 200", statut(IT, { nouveauStatut: "VALIDEE" }), 200);
-const active = await verifier("VALIDEE → ACTIF (crée le compte) → 200", statut(IT, { nouveauStatut: "ACTIF" }), 200, (d) => d.demande.utilisateurId);
-const employeTest = { role: "EMPLOYE", id: active?.demande.utilisateurId };
-await verifier("le nouvel employé voit sa demande", appel("GET", `/api/demandes/${id}`, employeTest), 200, (d) => d.statut === "ACTIF");
-await verifier("DEPART_PROGRAMME par MANAGER2 (autre équipe) → 404", statut(MANAGER2, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(20) }), 404);
-await verifier("DEPART_PROGRAMME par IT → 403", statut(IT, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(20) }), 403);
-await verifier("DEPART_PROGRAMME date passée → 400", statut(MANAGER, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(-1) }), 400);
-await verifier("DEPART_PROGRAMME conservation invalide → 400", statut(MANAGER, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(20), conservation: "ETERNELLE" }), 400);
-await verifier(
-  "DEPART_PROGRAMME par MANAGER (son équipe), STANDARD par défaut → +30 jours",
-  statut(MANAGER, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(20) }),
+await verifier("EN_COURS → VALIDEE (matériel prêt) → 200", statut(IT, { nouveauStatut: "VALIDEE" }), 200);
+await verifier("ACTIF avec accesAccordes invalide → 400", statut(IT, { nouveauStatut: "ACTIF", accesAccordes: ["VPN", ""] }), 400);
+
+/* ---------- Activation et récapitulatif (EX-03) ---------- */
+console.log("— Activation et récapitulatif");
+const active = await verifier(
+  "VALIDEE → ACTIF : compte créé + récapitulatif (identifiant, accès, prochaines étapes)",
+  statut(IT, { nouveauStatut: "ACTIF", accesAccordes: ["Session Windows", "Messagerie Outlook", "VPN"] }),
   200,
-  (d) => d.demande.depart.conservation === "STANDARD" && d.demande.depart.dateSuppressionPrevue === dansJours(50),
+  (d) => {
+    const r = d.demande.recapitulatif;
+    return Boolean(d.demande.utilisateurId) && r.identifiant.startsWith("jean.testeur") && r.accesAccordes.includes("VPN") &&
+      r.prochainesEtapes.length >= 3 && r.materielRemis.length === 3 && r.pays === "Espagne" &&
+      ["MANAGER", "RH", "EMPLOYE"].every((qui) => r.envoyeA.includes(qui));
+  },
 );
+const employeTest = { role: "EMPLOYE", id: active?.demande.utilisateurId };
+await verifier("le manager reçoit le récapitulatif", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "RECAPITULATIF" && n.demandeId === id));
+await verifier("les RH reçoivent le récapitulatif", appel("GET", "/api/notifications", RH), 200, (d) => d.some((n) => n.type === "RECAPITULATIF" && n.demandeId === id));
+await verifier("l'employé reçoit le récapitulatif", appel("GET", "/api/notifications", employeTest), 200, (d) => d.some((n) => n.type === "RECAPITULATIF" && n.demandeId === id));
+await verifier("l'employé voit sa demande et son récapitulatif", appel("GET", `/api/demandes/${id}`, employeTest), 200, (d) => d.statut === "ACTIF" && d.recapitulatif.identifiant);
+
+/* ---------- Guide de prise en main (EX-03) ---------- */
+console.log("— Guide de prise en main");
+const guide = (qui, methode = "GET", corps, requete = "") => appel(methode, `/api/guide${requete}`, qui, corps);
+await verifier("GET /api/guide (employé) → 6 étapes, 0 %", guide(employeTest), 200, (d) => d.etapes.length === 6 && d.progression.pourcentage === 0 && d.demandeId === id);
+await verifier("PATCH étape inconnue → 400", guide(employeTest, "PATCH", { etapeId: "inconnue" }), 400);
+await verifier("PATCH terminee non booléen → 400", guide(employeTest, "PATCH", { etapeId: "securite", terminee: "oui" }), 400);
+await verifier("PATCH par le MANAGER → 403", guide(MANAGER, "PATCH", { etapeId: "securite" }, `?demandeId=${id}`), 403);
+await verifier("PATCH étape securite → 1/6", guide(employeTest, "PATCH", { etapeId: "securite" }), 200, (d) => d.progression.terminees === 1 && d.etapes.find((e) => e.id === "securite").terminee);
+await verifier("PATCH securite terminee=false → 0/6", guide(employeTest, "PATCH", { etapeId: "securite", terminee: false }), 200, (d) => d.progression.terminees === 0);
+await verifier("GET guide par le MANAGER sans demandeId → 400", guide(MANAGER), 400);
+await verifier("GET guide par le MANAGER avec demandeId → 200", guide(MANAGER, "GET", undefined, `?demandeId=${id}`), 200, (d) => d.etapes.length === 6);
+await verifier("GET guide par MANAGER2 (autre équipe) → 404", guide(MANAGER2, "GET", undefined, `?demandeId=${id}`), 404);
+const enAttente = (await appel("GET", "/api/demandes?statut=ENVOYEE", ADMIN)).donnees[0].id;
+await verifier("GET guide d'une demande pas encore activée → 409", guide(ADMIN, "GET", undefined, `?demandeId=${enAttente}`), 409);
+let dernier;
+for (const etapeId of ["premiere-connexion", "securite", "messagerie", "materiel", "espace", "manager"]) {
+  dernier = await appel("PATCH", "/api/guide", employeTest, { etapeId });
+}
+await verifier("toutes les étapes terminées → guide terminé", Promise.resolve(dernier), 200, (d) => d.termine && d.progression.pourcentage === 100 && d.termineLe);
+await verifier("le manager est prévenu que le guide est terminé", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "GUIDE_TERMINE" && n.demandeId === id));
+
+/* ---------- Départ et boîte mail (EX-04) ---------- */
+console.log("— Départ et boîte mail");
+const depart = (qui, extra) => statut(qui, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(20), ...extra });
+await verifier("DEPART_PROGRAMME par MANAGER2 (autre équipe) → 404", depart(MANAGER2), 404);
+await verifier("DEPART_PROGRAMME par IT → 403", depart(IT), 403);
+await verifier("DEPART_PROGRAMME date passée → 400", statut(MANAGER, { nouveauStatut: "DEPART_PROGRAMME", dateFermeture: dansJours(-1) }), 400);
+await verifier("DEPART_PROGRAMME conservation invalide → 400", depart(MANAGER, { conservation: "ETERNELLE" }), 400);
+await verifier("suiviPar invalide → 400", depart(MANAGER, { suiviPar: "pas-un-email" }), 400);
+await verifier("dureeSuiviBoiteMail > conservation STANDARD (30 j) → 400", depart(MANAGER, { dureeSuiviBoiteMail: 45 }), 400);
+await verifier("dureeSuiviBoiteMail non entière → 400", depart(MANAGER, { dureeSuiviBoiteMail: 2.5 }), 400);
+await verifier(
+  "DEPART_PROGRAMME par MANAGER : redirection, STANDARD et suivi 30 j par défaut, boîte ACTIVE",
+  depart(MANAGER, { suiviPar: "Accueil.Qualite@flakt.example" }),
+  200,
+  (d) => {
+    const dp = d.demande.depart;
+    return dp.conservation === "STANDARD" && dp.dateSuppressionPrevue === dansJours(50) &&
+      dp.suiviPar.type === "REDIRECTION" && dp.suiviPar.adresse === "accueil.qualite@flakt.example" &&
+      dp.dureeSuiviBoiteMail === 30 && dp.suiviBoiteMailJusquau === dansJours(50) && dp.etatBoiteMail === "ACTIVE";
+  },
+);
+await verifier(
+  "GET /api/boites-mail (IT) → voit la redirection et le suivi par manager par défaut (seed)",
+  appel("GET", "/api/boites-mail", IT),
+  200,
+  (d) => d.some((b) => b.demandeId === id && b.suiviPar.type === "REDIRECTION" && b.etatBoiteMail === "ACTIVE") && d.some((b) => b.suiviPar.type === "MANAGER"),
+);
+await verifier("GET /api/boites-mail (MANAGER) → son équipe", appel("GET", "/api/boites-mail", MANAGER), 200, (d) => d.some((b) => b.demandeId === id));
+await verifier("GET /api/boites-mail (MANAGER2) → pas les autres équipes", appel("GET", "/api/boites-mail", MANAGER2), 200, (d) => !d.some((b) => b.demandeId === id));
+await verifier("GET /api/boites-mail (RH) → 403", appel("GET", "/api/boites-mail", RH), 403);
+await verifier("GET /api/boites-mail (EMPLOYE) → 403", appel("GET", "/api/boites-mail", EMPLOYE), 403);
 
 /* ---------- Notifications ---------- */
 console.log("— Notifications");
-const notifsManager = await verifier("GET /api/notifications (MANAGER) → contient le récapitulatif", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "RECAPITULATIF" && n.demandeId === id));
+const notifsManager = (await appel("GET", "/api/notifications", MANAGER)).donnees;
 const notif = notifsManager?.find((n) => n.demandeId === id);
 await verifier("PATCH /api/notifications/[id] { lue: true } → 200", appel("PATCH", `/api/notifications/${notif?.id}`, MANAGER, { lue: true }), 200, (d) => d.lue === true);
 await verifier("PATCH { lue: false } → 400", appel("PATCH", `/api/notifications/${notif?.id}`, MANAGER, { lue: false }), 400);
 await verifier("PATCH par un autre utilisateur → 404", appel("PATCH", `/api/notifications/${notif?.id}`, MANAGER2, { lue: true }), 404);
-await verifier("GET /api/notifications (ADMIN) → contient la demande d'investissement", appel("GET", "/api/notifications", ADMIN), 200, (d) => d.some((n) => n.type === "DEMANDE_INVESTISSEMENT" && n.demandeId === id));
 
 /* ---------- Historique global ---------- */
 console.log("— Historique");
-await verifier("GET /api/historique (ADMIN) → 200", appel("GET", "/api/historique", ADMIN), 200, (d) => d.filter((h) => h.demandeId === id).length === 7);
+await verifier("GET /api/historique (ADMIN) → 7 entrées pour la demande de test", appel("GET", "/api/historique", ADMIN), 200, (d) => d.filter((h) => h.demandeId === id).length === 7);
 await verifier("GET /api/historique (RH) → 403", appel("GET", "/api/historique", RH), 403);
 
 /* ---------- Simulation du rappel J-7 ---------- */
 console.log("— Simulation rappel J-7");
 await verifier("POST /api/simuler/rappel-j7 (IT) → 403", appel("POST", "/api/simuler/rappel-j7", IT), 403);
-await verifier("POST /api/simuler/rappel-j7 sur une demande ENVOYEE → 409", appel("POST", "/api/simuler/rappel-j7", ADMIN, { demandeId: (await appel("GET", "/api/demandes?statut=ENVOYEE", ADMIN)).donnees[0].id }), 409);
+await verifier("POST /api/simuler/rappel-j7 sur une demande ENVOYEE → 409", appel("POST", "/api/simuler/rappel-j7", ADMIN, { demandeId: enAttente }), 409);
 await verifier(
   "POST /api/simuler/rappel-j7 (ADMIN) sur la demande de test → 2 notifications",
   appel("POST", "/api/simuler/rappel-j7", ADMIN, { demandeId: id }),
@@ -168,24 +254,29 @@ await verifier(
 await verifier("POST /api/simuler/rappel-j7 sans corps → 200", appel("POST", "/api/simuler/rappel-j7", ADMIN), 200, (d) => d.notifications.length === 2);
 await verifier("l'IT reçoit le rappel", appel("GET", "/api/notifications", IT), 200, (d) => d.some((n) => n.type === "RAPPEL_FERMETURE" && n.demandeId === id));
 
-/* ---------- Échéances ---------- */
+/* ---------- Échéances : fermeture, suivi mail, anonymisation ---------- */
 console.log("— Échéances");
 await verifier("POST /api/taches/echeances (RH) → 403", appel("POST", "/api/taches/echeances", RH), 403);
 await verifier("POST /api/taches/echeances date invalide → 400", appel("POST", "/api/taches/echeances", ADMIN, { date: "2026-13-45" }), 400);
-await verifier("POST /api/taches/echeances (aujourd'hui) → 200", appel("POST", "/api/taches/echeances", ADMIN), 200, (d) => "rappels" in d);
+await verifier("POST /api/taches/echeances (aujourd'hui) → 200", appel("POST", "/api/taches/echeances", ADMIN), 200, (d) => "boitesMailFermees" in d);
+await verifier("à J+20 : fermeture du compte", appel("POST", "/api/taches/echeances", ADMIN, { date: dansJours(20) }), 200, (d) => d.fermetures >= 1);
+await verifier("après fermeture : boîte mail SUIVIE", appel("GET", `/api/demandes/${id}`, ADMIN), 200, (d) => d.statut === "FERME" && d.depart.etatBoiteMail === "SUIVIE" && d.depart.compteDesactiveLe);
+await verifier("l'IT doit mettre en place la redirection", appel("GET", "/api/notifications", IT), 200, (d) => d.some((n) => n.type === "SUIVI_BOITE_MAIL" && n.demandeId === id && n.message.includes("accueil.qualite@flakt.example")));
+await verifier("le compte de l'employé parti est désactivé → 403", appel("GET", "/api/moi", employeTest), 403);
 await verifier(
-  "POST /api/taches/echeances à J+100 → fermeture + anonymisation",
+  "à J+100 : fin du suivi mail + anonymisation",
   appel("POST", "/api/taches/echeances", ADMIN, { date: dansJours(100) }),
   200,
-  (d) => d.fermetures >= 1 && d.anonymisations >= 1,
+  (d) => d.boitesMailFermees >= 1 && d.anonymisations >= 1,
 );
 await verifier(
-  "la demande de test est anonymisée, historique conservé",
+  "demande anonymisée (récapitulatif compris), boîte FERMEE, historique conservé",
   appel("GET", `/api/demandes/${id}`, ADMIN),
   200,
-  (d) => d.anonymise && d.collaborateur.nom === "Utilisateur supprimé" && d.historique.at(-1).nouveauStatut === "FERME" && d.historique.at(-1).acteurId === "systeme",
+  (d) => d.anonymise && d.collaborateur.nom === "Utilisateur supprimé" && d.recapitulatif.identifiant === "Utilisateur supprimé" &&
+    d.depart.etatBoiteMail === "FERMEE" && d.historique.at(-1).nouveauStatut === "FERME" && d.historique.at(-1).acteurId === "systeme",
 );
-await verifier("le compte de l'employé parti est désactivé → 403", appel("GET", "/api/moi", employeTest), 403);
+await verifier("le manager est prévenu de la fermeture de la boîte mail", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "BOITE_MAIL_FERMEE" && n.demandeId === id));
 
 console.log(`\n${reussis} réussis, ${echoues} échoués`);
 process.exit(echoues ? 1 : 0);

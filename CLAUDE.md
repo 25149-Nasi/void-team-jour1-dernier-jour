@@ -4,6 +4,8 @@
 
 Next.js (App Router), **JavaScript** (pas de TypeScript).
 
+Référence du projet : docs/cahier-des-charges.md — toujours vérifier que le travail respecte EX-01 à EX-06.
+
 ## Périmètre du Membre 1 (Backend & Données)
 
 - Le Membre 1 travaille **uniquement sur le backend** : `lib/`, `data/`, `app/api/`.
@@ -19,7 +21,8 @@ Next.js (App Router), **JavaScript** (pas de TypeScript).
 - `lib/constantes.js` : rôles, statuts, transitions, droits par statut, durées de conservation
 - `lib/db.js` : `lireDb`, `ecrireDb`, `modifierDb` (écritures une par une)
 - `lib/auth.js` : `lireActeur(request)` (headers `x-role` / `x-user-id`), `exigerRole`
-- `lib/demandes.js` : `creerDemande`, `listerDemandes`, `obtenirDemande`, `changerStatut`, `traiterEcheances`
+- `lib/demandes.js` : `creerDemande`, `listerDemandes`, `obtenirDemande`, `verifierMateriel`, `changerStatut`, `listerBoitesMail`, `traiterEcheances`, `simulerRappelJ7`
+- `lib/guide.js` : `obtenirGuide`, `marquerEtapeGuide`
 - `lib/notifications.js`, `lib/utilisateurs.js`, `lib/erreurs.js` (`ErreurMetier`, `reponseErreur`)
 - `lib/api.js` : `routeApi(handler, { roles })` enveloppe chaque route (vérifie l'acteur, attend `params`, renvoie `{ erreur }` en cas d'erreur, relance les signaux internes de Next.js avec `unstable_rethrow`) et `lireCorps(request)`
 - `app/api/**/route.js` : routes fines qui appellent `lib/`. Toute nouvelle route passe par `routeApi`.
@@ -63,6 +66,11 @@ Seules ces transitions sont permises ; toute autre est refusée :
 - Une pause peut avoir le motif `MATERIEL_INDISPONIBLE` ; dans ce cas elle porte une **`demandeInvestissement`**.
 - **Chaque changement de statut est écrit dans l'historique** : acteur, date, ancien statut, nouveau statut, motif.
 - **Conservation des données au départ** : `STANDARD` = 30 jours, `LONGUE` = 90 jours.
+- **Formulaire RH** (EX-01) : nom, prénom, email, poste, **pays**, manager, date d'arrivée, **besoinMateriel** (liste d'articles `ORDINATEUR`, `ECRAN`, `TELEPHONE`, `BADGE`…).
+- **Matériel** : l'IT vérifie chaque article (`DISPONIBLE` / `INDISPONIBLE`). Pause `MATERIEL_INDISPONIBLE` seulement si un article est indisponible, avec `demandeInvestissement` booléen. `VALIDEE` impossible tant que tout le matériel n'est pas `DISPONIBLE`.
+- **Récapitulatif** (EX-03) : objet `recapitulatif` dans la demande (identifiant, accès accordés, prochaines étapes), notifié au manager, aux RH et à l'employé.
+- **Guide de prise en main** (EX-03) : étapes dans `ETAPES_GUIDE`, progression dans `demande.guide` (routes `GET`/`PATCH /api/guide`). La page est faite par le Membre 3.
+- **Boîte mail au départ** (EX-04) : `suiviPar` (manager par défaut ou adresse de redirection), `dureeSuiviBoiteMail` (30 jours par défaut, au plus la conservation), `etatBoiteMail` `ACTIVE` → `SUIVIE` (à la fermeture) → `FERMEE` (fin du suivi). Visible par l'IT et le manager (`GET /api/boites-mail`).
 
 ## Conventions de code
 

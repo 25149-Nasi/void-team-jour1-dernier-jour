@@ -51,7 +51,7 @@
       "actif": true
     },
     {
-      "id": "37183619-5c4e-4644-8c72-a0ee4078b131",
+      "id": "82646521-669c-4a7d-91e7-768841e01673",
       "nom": "Fontaine",
       "prenom": "Léa",
       "email": "lea.fontaine@flakt.example",
@@ -73,14 +73,47 @@
   ],
   "demandes": [
     {
-      "id": "467981c9-d35e-4a06-a13b-735015c57542",
+      "id": "5b0639a3-09ed-4492-aa8f-9bbea1bde934",
       "collaborateur": {
         "nom": "Moreau",
         "prenom": "Emma",
         "email": "emma.moreau@flakt.example",
         "poste": "Ingénieure R&D",
-        "service": "Recherche"
+        "service": "Recherche",
+        "pays": "Suède"
       },
+      "besoinMateriel": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "A_VERIFIER",
+          "verifiePar": null,
+          "verifieLe": null
+        },
+        {
+          "id": "a2",
+          "type": "ECRAN",
+          "libelle": "Écran",
+          "precision": "",
+          "quantite": 2,
+          "disponibilite": "A_VERIFIER",
+          "verifiePar": null,
+          "verifieLe": null
+        },
+        {
+          "id": "a3",
+          "type": "BADGE",
+          "libelle": "Badge d'accès",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "A_VERIFIER",
+          "verifiePar": null,
+          "verifieLe": null
+        }
+      ],
       "utilisateurId": null,
       "demandeurId": "u-rh",
       "managerId": "u-manager",
@@ -88,20 +121,55 @@
       "statut": "ENVOYEE",
       "pause": null,
       "motifRefus": null,
+      "recapitulatif": null,
+      "guide": null,
       "depart": null,
       "anonymise": false,
-      "creeLe": "2026-12-03T21:10:23.549Z",
-      "modifieLe": "2026-12-03T21:10:23.549Z"
+      "creeLe": "2026-12-03T21:55:18.765Z",
+      "modifieLe": "2026-12-03T21:55:18.765Z"
     },
     {
-      "id": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "id": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "collaborateur": {
         "nom": "Garcia",
         "prenom": "Nicolas",
         "email": "nicolas.garcia@flakt.example",
         "poste": "Technicien CVC",
-        "service": "Maintenance"
+        "service": "Maintenance",
+        "pays": "France"
       },
+      "besoinMateriel": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "INDISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.776Z"
+        },
+        {
+          "id": "a2",
+          "type": "TELEPHONE",
+          "libelle": "Téléphone",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.776Z"
+        },
+        {
+          "id": "a3",
+          "type": "BADGE",
+          "libelle": "Badge d'accès",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.776Z"
+        }
+      ],
       "utilisateurId": null,
       "demandeurId": "u-rh",
       "managerId": "u-manager",
@@ -109,29 +177,57 @@
       "statut": "EN_PAUSE",
       "pause": {
         "motif": "MATERIEL_INDISPONIBLE",
-        "depuis": "2026-12-03T21:10:23.570Z",
-        "demandeInvestissement": {
-          "materiel": "Ordinateur portable",
-          "quantite": 1,
-          "montantEstime": 1200,
-          "justification": "Plus de portable en stock"
-        }
+        "depuis": "2026-12-03T21:55:18.779Z",
+        "demandeInvestissement": true,
+        "articlesIndisponibles": [
+          {
+            "id": "a1",
+            "type": "ORDINATEUR",
+            "libelle": "Ordinateur portable",
+            "quantite": 1
+          }
+        ]
       },
       "motifRefus": null,
+      "recapitulatif": null,
+      "guide": null,
       "depart": null,
       "anonymise": false,
-      "creeLe": "2026-12-03T21:10:23.558Z",
-      "modifieLe": "2026-12-03T21:10:23.570Z"
+      "creeLe": "2026-12-03T21:55:18.771Z",
+      "modifieLe": "2026-12-03T21:55:18.779Z"
     },
     {
-      "id": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "id": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "collaborateur": {
         "nom": "Roux",
         "prenom": "Chloé",
         "email": "chloe.roux@flakt.example",
         "poste": "Commerciale",
-        "service": "Ventes"
+        "service": "Ventes",
+        "pays": "Allemagne"
       },
+      "besoinMateriel": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "A_VERIFIER",
+          "verifiePar": null,
+          "verifieLe": null
+        },
+        {
+          "id": "a2",
+          "type": "TELEPHONE",
+          "libelle": "Téléphone",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "A_VERIFIER",
+          "verifiePar": null,
+          "verifieLe": null
+        }
+      ],
       "utilisateurId": null,
       "demandeurId": "u-rh",
       "managerId": "u-manager2",
@@ -139,27 +235,93 @@
       "statut": "REFUSEE",
       "pause": null,
       "motifRefus": "Poste non budgété",
+      "recapitulatif": null,
+      "guide": null,
       "depart": null,
       "anonymise": false,
-      "creeLe": "2026-12-03T21:10:23.576Z",
-      "modifieLe": "2026-12-03T21:10:23.586Z"
+      "creeLe": "2026-12-03T21:55:18.781Z",
+      "modifieLe": "2026-12-03T21:55:18.788Z"
     },
     {
-      "id": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "collaborateur": {
         "nom": "Fontaine",
         "prenom": "Léa",
         "email": "lea.fontaine@flakt.example",
         "poste": "Assistante",
-        "service": "Administration"
+        "service": "Administration",
+        "pays": "France"
       },
-      "utilisateurId": "37183619-5c4e-4644-8c72-a0ee4078b131",
+      "besoinMateriel": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.796Z"
+        },
+        {
+          "id": "a2",
+          "type": "BADGE",
+          "libelle": "Badge d'accès",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.796Z"
+        }
+      ],
+      "utilisateurId": "82646521-669c-4a7d-91e7-768841e01673",
       "demandeurId": "u-rh",
       "managerId": "u-manager",
       "dateArrivee": "2026-12-03",
       "statut": "DEPART_PROGRAMME",
       "pause": null,
       "motifRefus": null,
+      "recapitulatif": {
+        "genereLe": "2026-12-03T21:55:18.801Z",
+        "identifiant": "lea.fontaine",
+        "email": "lea.fontaine@flakt.example",
+        "poste": "Assistante",
+        "service": "Administration",
+        "pays": "France",
+        "dateArrivee": "2026-12-03",
+        "manager": {
+          "id": "u-manager",
+          "prenom": "Julie",
+          "nom": "Durand"
+        },
+        "accesAccordes": [
+          "Session Windows",
+          "Messagerie Outlook",
+          "Microsoft Teams",
+          "Intranet FläktGroup"
+        ],
+        "materielRemis": [
+          "1 × Ordinateur portable",
+          "1 × Badge d'accès"
+        ],
+        "prochainesEtapes": [
+          "Première connexion le 2026-12-03 avec l'identifiant lea.fontaine",
+          "Changer le mot de passe temporaire dès la première connexion",
+          "Récupérer le matériel auprès de l'IT : 1 × Ordinateur portable, 1 × Badge d'accès",
+          "Rencontrer son manager : Julie Durand",
+          "Suivre le guide de prise en main dans son espace"
+        ],
+        "envoyeA": [
+          "MANAGER",
+          "RH",
+          "EMPLOYE"
+        ]
+      },
+      "guide": {
+        "etapesTerminees": {},
+        "termineLe": null,
+        "managerPrevenu": false
+      },
       "depart": {
         "dateFermeture": "2026-12-08",
         "conservation": "LONGUE",
@@ -168,21 +330,61 @@
         "programmePar": "u-manager",
         "rappelEnvoye": false,
         "compteDesactiveLe": null,
-        "boiteMailSuivieJusquau": "2027-03-08"
+        "suiviPar": {
+          "type": "MANAGER",
+          "utilisateurId": "u-manager",
+          "libelle": "Julie Durand"
+        },
+        "dureeSuiviBoiteMail": 60,
+        "suiviBoiteMailJusquau": "2027-02-06",
+        "etatBoiteMail": "ACTIVE"
       },
       "anonymise": false,
-      "creeLe": "2026-12-03T21:10:23.592Z",
-      "modifieLe": "2026-12-03T21:10:23.623Z"
+      "creeLe": "2026-12-03T21:55:18.791Z",
+      "modifieLe": "2026-12-03T21:55:18.808Z"
     },
     {
-      "id": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "id": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "collaborateur": {
         "nom": "Petit",
         "prenom": "Lucas",
         "email": "lucas.petit@flakt.example",
         "poste": "Développeur",
-        "service": "Informatique"
+        "service": "Informatique",
+        "pays": "Maroc"
       },
+      "besoinMateriel": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.816Z"
+        },
+        {
+          "id": "a2",
+          "type": "ECRAN",
+          "libelle": "Écran",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.816Z"
+        },
+        {
+          "id": "a3",
+          "type": "CASQUE",
+          "libelle": "Casque",
+          "precision": "",
+          "quantite": 1,
+          "disponibilite": "DISPONIBLE",
+          "verifiePar": "u-it",
+          "verifieLe": "2026-12-03T21:55:18.816Z"
+        }
+      ],
       "utilisateurId": "u-employe",
       "demandeurId": "u-rh",
       "managerId": "u-manager",
@@ -190,549 +392,592 @@
       "statut": "ACTIF",
       "pause": null,
       "motifRefus": null,
+      "recapitulatif": {
+        "genereLe": "2026-12-03T21:55:18.823Z",
+        "identifiant": "lucas.petit",
+        "email": "lucas.petit@flakt.example",
+        "poste": "Développeur",
+        "service": "Informatique",
+        "pays": "Maroc",
+        "dateArrivee": "2026-12-03",
+        "manager": {
+          "id": "u-manager",
+          "prenom": "Julie",
+          "nom": "Durand"
+        },
+        "accesAccordes": [
+          "Session Windows",
+          "Messagerie Outlook",
+          "Microsoft Teams",
+          "Intranet FläktGroup"
+        ],
+        "materielRemis": [
+          "1 × Ordinateur portable",
+          "1 × Écran",
+          "1 × Casque"
+        ],
+        "prochainesEtapes": [
+          "Première connexion le 2026-12-03 avec l'identifiant lucas.petit",
+          "Changer le mot de passe temporaire dès la première connexion",
+          "Récupérer le matériel auprès de l'IT : 1 × Ordinateur portable, 1 × Écran, 1 × Casque",
+          "Rencontrer son manager : Julie Durand",
+          "Suivre le guide de prise en main dans son espace"
+        ],
+        "envoyeA": [
+          "MANAGER",
+          "RH",
+          "EMPLOYE"
+        ]
+      },
+      "guide": {
+        "etapesTerminees": {
+          "premiere-connexion": "2026-12-03T21:55:18.826Z",
+          "securite": "2026-12-03T21:55:18.826Z"
+        },
+        "termineLe": null,
+        "managerPrevenu": false
+      },
       "depart": null,
       "anonymise": false,
-      "creeLe": "2026-12-03T21:10:23.634Z",
-      "modifieLe": "2026-12-03T21:10:23.656Z"
+      "creeLe": "2026-12-03T21:55:18.811Z",
+      "modifieLe": "2026-12-03T21:55:18.823Z"
     }
   ],
   "historique": [
     {
-      "id": "0429386b-53f6-4cfb-b3d5-1dd07a954135",
-      "demandeId": "467981c9-d35e-4a06-a13b-735015c57542",
+      "id": "997d3973-c8bc-48c3-8dad-29b5242972aa",
+      "demandeId": "5b0639a3-09ed-4492-aa8f-9bbea1bde934",
       "acteurId": "u-rh",
-      "date": "2026-12-03T21:10:23.552Z",
+      "date": "2026-12-03T21:55:18.767Z",
       "ancienStatut": null,
       "nouveauStatut": "ENVOYEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "f8bd1459-323e-4240-a31e-5cb19b221175",
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "id": "e3282ea1-9b03-486c-9def-647fccabc4c6",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "acteurId": "u-rh",
-      "date": "2026-12-03T21:10:23.558Z",
+      "date": "2026-12-03T21:55:18.771Z",
       "ancienStatut": null,
       "nouveauStatut": "ENVOYEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "2c6ed68c-4c5b-40da-be18-bdd881aa4803",
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "id": "aaebd35d-ebff-4831-a4bb-217cf6ec904d",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.564Z",
+      "date": "2026-12-03T21:55:18.774Z",
       "ancienStatut": "ENVOYEE",
       "nouveauStatut": "EN_COURS",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "d6a0266e-ef71-48cc-a299-15e53e6429ee",
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "id": "e83093a6-d4d2-47ac-a544-b783826ea0e7",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.570Z",
+      "date": "2026-12-03T21:55:18.779Z",
       "ancienStatut": "EN_COURS",
       "nouveauStatut": "EN_PAUSE",
       "motif": "MATERIEL_INDISPONIBLE",
-      "demandeInvestissement": {
-        "materiel": "Ordinateur portable",
-        "quantite": 1,
-        "montantEstime": 1200,
-        "justification": "Plus de portable en stock"
-      }
+      "demandeInvestissement": true,
+      "articlesIndisponibles": [
+        {
+          "id": "a1",
+          "type": "ORDINATEUR",
+          "libelle": "Ordinateur portable",
+          "quantite": 1
+        }
+      ]
     },
     {
-      "id": "6e9c4086-c472-4852-b927-8324c041fc16",
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "id": "51897167-6a7a-4156-8fa3-13a58f6a69c5",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "acteurId": "u-rh",
-      "date": "2026-12-03T21:10:23.576Z",
+      "date": "2026-12-03T21:55:18.781Z",
       "ancienStatut": null,
       "nouveauStatut": "ENVOYEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "b8ffd245-8547-4786-894e-7c1eca932d48",
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "id": "1fda3362-829a-4b93-a4b4-d8e10b295eb7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.580Z",
+      "date": "2026-12-03T21:55:18.784Z",
       "ancienStatut": "ENVOYEE",
       "nouveauStatut": "EN_COURS",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "f8f60972-d9f9-4f80-93b4-ef591d1989c0",
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "id": "ad430691-9c4c-42cc-9b6d-fc5f7662dede",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.586Z",
+      "date": "2026-12-03T21:55:18.788Z",
       "ancienStatut": "EN_COURS",
       "nouveauStatut": "REFUSEE",
       "motif": "Poste non budgété",
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "ead2af3d-da75-4779-8482-eceb7b83b4aa",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "d90869c9-552a-400e-9f74-ae9b95342654",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "acteurId": "u-rh",
-      "date": "2026-12-03T21:10:23.592Z",
+      "date": "2026-12-03T21:55:18.791Z",
       "ancienStatut": null,
       "nouveauStatut": "ENVOYEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "f76e998a-ed51-4fcf-bf24-0486f8178e21",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "a38172cd-6fb5-4803-8832-4a31ada4a331",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.599Z",
+      "date": "2026-12-03T21:55:18.794Z",
       "ancienStatut": "ENVOYEE",
       "nouveauStatut": "EN_COURS",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "f30ff5b0-9a2f-45a4-b097-e158745cc4f5",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "bef631df-17e5-43d3-bdee-ce70380cd893",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.609Z",
+      "date": "2026-12-03T21:55:18.799Z",
       "ancienStatut": "EN_COURS",
       "nouveauStatut": "VALIDEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "92a5e96f-f478-47f8-ac18-ba9034e6fd8e",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "358688e5-c370-4e93-8c24-6fa16d222601",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.617Z",
+      "date": "2026-12-03T21:55:18.803Z",
       "ancienStatut": "VALIDEE",
       "nouveauStatut": "ACTIF",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "4a347d1a-4111-4caa-9280-ff18a35707ed",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "id": "d9cf8047-bb05-4121-831e-de14df17ddc2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "acteurId": "u-manager",
-      "date": "2026-12-03T21:10:23.623Z",
+      "date": "2026-12-03T21:55:18.808Z",
       "ancienStatut": "ACTIF",
       "nouveauStatut": "DEPART_PROGRAMME",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "8b80eb3b-783a-428e-908c-380cb207c671",
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "id": "44b11b4b-24c6-4f35-94a2-2fd9cf3e3d71",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "acteurId": "u-rh",
-      "date": "2026-12-03T21:10:23.634Z",
+      "date": "2026-12-03T21:55:18.811Z",
       "ancienStatut": null,
       "nouveauStatut": "ENVOYEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "b61f6aeb-f8a2-4c76-bc8d-5c0c02d17d6c",
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "id": "3b6a9f63-d2eb-4197-800c-ced0f38bdca6",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.642Z",
+      "date": "2026-12-03T21:55:18.813Z",
       "ancienStatut": "ENVOYEE",
       "nouveauStatut": "EN_COURS",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "62771c3d-612e-41c7-bddc-c449653dbb8f",
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "id": "ff11cb4f-7551-4e3a-9aef-064602361ec9",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.650Z",
+      "date": "2026-12-03T21:55:18.819Z",
       "ancienStatut": "EN_COURS",
       "nouveauStatut": "VALIDEE",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     },
     {
-      "id": "0f07d0ce-d8e3-40d3-9dc5-556d2b86a760",
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "id": "13889f86-cebc-4574-adfb-5b92638224ea",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "acteurId": "u-it",
-      "date": "2026-12-03T21:10:23.656Z",
+      "date": "2026-12-03T21:55:18.823Z",
       "ancienStatut": "VALIDEE",
       "nouveauStatut": "ACTIF",
       "motif": null,
-      "demandeInvestissement": null
+      "demandeInvestissement": null,
+      "articlesIndisponibles": null
     }
   ],
   "notifications": [
     {
-      "id": "320ed6af-3fec-458b-8961-820243173bb1",
+      "id": "7c231f95-0606-49db-83f6-38cda325757b",
       "destinataireId": null,
       "destinataireRole": "IT",
-      "demandeId": "467981c9-d35e-4a06-a13b-735015c57542",
+      "demandeId": "5b0639a3-09ed-4492-aa8f-9bbea1bde934",
       "type": "NOUVELLE_DEMANDE",
-      "message": "Nouvelle demande d'arrivée : Emma Moreau (Ingénieure R&D) le 2026-12-17",
+      "message": "Nouvelle demande d'arrivée : Emma Moreau (Ingénieure R&D, Suède) le 2026-12-17. Matériel : 1 × Ordinateur portable, 2 × Écran, 1 × Badge d'accès",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.552Z"
+      "creeLe": "2026-12-03T21:55:18.767Z"
     },
     {
-      "id": "80a44724-f363-4370-a385-81ae4dd2c571",
+      "id": "4a4080be-0b7e-42d7-81dd-fab148c6530c",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "467981c9-d35e-4a06-a13b-735015c57542",
+      "demandeId": "5b0639a3-09ed-4492-aa8f-9bbea1bde934",
       "type": "NOUVELLE_DEMANDE",
       "message": "Arrivée prévue dans votre équipe : Emma Moreau le 2026-12-17",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.552Z"
+      "creeLe": "2026-12-03T21:55:18.767Z"
     },
     {
-      "id": "6c3326e3-4efb-40da-a785-38bd251beac0",
+      "id": "28022569-5000-436b-931c-43ebeac264f5",
       "destinataireId": null,
       "destinataireRole": "IT",
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "NOUVELLE_DEMANDE",
-      "message": "Nouvelle demande d'arrivée : Nicolas Garcia (Technicien CVC) le 2026-12-10",
+      "message": "Nouvelle demande d'arrivée : Nicolas Garcia (Technicien CVC, France) le 2026-12-10. Matériel : 1 × Ordinateur portable, 1 × Téléphone, 1 × Badge d'accès",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.558Z"
+      "creeLe": "2026-12-03T21:55:18.771Z"
     },
     {
-      "id": "71039813-be76-4e30-b040-437ef01b6500",
+      "id": "18a5bc9f-db98-4e8f-9b84-0940f572f4d7",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "NOUVELLE_DEMANDE",
       "message": "Arrivée prévue dans votre équipe : Nicolas Garcia le 2026-12-10",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.558Z"
+      "creeLe": "2026-12-03T21:55:18.771Z"
     },
     {
-      "id": "5d0b1bb0-9d95-4261-bf5e-562843ea373a",
+      "id": "7387c811-86b1-4320-ac66-48384c52801c",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Nicolas Garcia : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.564Z"
+      "creeLe": "2026-12-03T21:55:18.774Z"
     },
     {
-      "id": "70c6f63f-01d0-4787-b595-06e659e2faa3",
+      "id": "245cfca5-f226-447b-8074-13f9db0e3212",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Nicolas Garcia : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.564Z"
+      "creeLe": "2026-12-03T21:55:18.774Z"
     },
     {
-      "id": "d3c3245a-8466-41fe-af44-f413c949c395",
+      "id": "dbf01a64-c860-4904-baf9-d094e9c1218f",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Nicolas Garcia : EN_COURS → EN_PAUSE (motif : MATERIEL_INDISPONIBLE)",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.570Z"
+      "creeLe": "2026-12-03T21:55:18.779Z"
     },
     {
-      "id": "2fa892b7-3a9c-4492-9fb9-041fa3cddc5d",
+      "id": "a2f8087d-9fe7-4fd6-a196-9e8c942e03a5",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Nicolas Garcia : EN_COURS → EN_PAUSE (motif : MATERIEL_INDISPONIBLE)",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.570Z"
+      "creeLe": "2026-12-03T21:55:18.779Z"
     },
     {
-      "id": "11af6689-a58e-492d-aa59-7bf9233a8651",
+      "id": "403fce05-e0ce-4001-b2b4-56654ae5de26",
       "destinataireId": null,
       "destinataireRole": "ADMIN",
-      "demandeId": "43d3dc25-f373-499d-a897-97c30b3a2277",
+      "demandeId": "9544bddb-fbb4-415f-a2a6-69e242af28b5",
       "type": "DEMANDE_INVESTISSEMENT",
-      "message": "Matériel indisponible pour Nicolas Garcia : 1 × Ordinateur portable (≈ 1200 €)",
+      "message": "Demande d'achat pour Nicolas Garcia : 1 × Ordinateur portable",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.570Z"
+      "creeLe": "2026-12-03T21:55:18.779Z"
     },
     {
-      "id": "46f6845f-b86d-4f26-a957-f5b17ebe481c",
+      "id": "ef2a7b5a-6485-4b1c-a8af-d1414438a12b",
       "destinataireId": null,
       "destinataireRole": "IT",
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "NOUVELLE_DEMANDE",
-      "message": "Nouvelle demande d'arrivée : Chloé Roux (Commerciale) le 2027-01-02",
+      "message": "Nouvelle demande d'arrivée : Chloé Roux (Commerciale, Allemagne) le 2027-01-02. Matériel : 1 × Ordinateur portable, 1 × Téléphone",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.576Z"
+      "creeLe": "2026-12-03T21:55:18.782Z"
     },
     {
-      "id": "69d21295-e96e-4c38-b703-0f29ba7c3a78",
+      "id": "89109b28-ef8c-4c1f-b497-d4f7aac430cf",
       "destinataireId": "u-manager2",
       "destinataireRole": null,
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "NOUVELLE_DEMANDE",
       "message": "Arrivée prévue dans votre équipe : Chloé Roux le 2027-01-02",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.576Z"
+      "creeLe": "2026-12-03T21:55:18.782Z"
     },
     {
-      "id": "1367e5d7-daa0-46dc-937e-93d7c9f94ea3",
+      "id": "7e27eb07-a9a4-445d-be7d-d1f0f072a1b6",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Chloé Roux : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.580Z"
+      "creeLe": "2026-12-03T21:55:18.784Z"
     },
     {
-      "id": "b5f20558-736c-4ae7-8b3e-32c786ca840c",
+      "id": "b0e2dcd5-80d4-4fff-aca0-432e708209f3",
       "destinataireId": "u-manager2",
       "destinataireRole": null,
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Chloé Roux : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.580Z"
+      "creeLe": "2026-12-03T21:55:18.784Z"
     },
     {
-      "id": "b61e3df4-5815-45bf-81bf-cefaa2ee67d1",
+      "id": "94ed8b5f-4bad-45a0-ad58-d8dd58dbd13e",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Chloé Roux : EN_COURS → REFUSEE (motif : Poste non budgété)",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.586Z"
+      "creeLe": "2026-12-03T21:55:18.788Z"
     },
     {
-      "id": "5a8b80c8-4ccd-414a-b707-6ba09198b33a",
+      "id": "19544eb2-e5ee-437b-bf43-2a981b59a458",
       "destinataireId": "u-manager2",
       "destinataireRole": null,
-      "demandeId": "3cccd92e-7bf5-4384-8358-0a14ce25a9a7",
+      "demandeId": "86a53db3-ee01-4c21-8be1-e5cb0803fb04",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Chloé Roux : EN_COURS → REFUSEE (motif : Poste non budgété)",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.586Z"
+      "creeLe": "2026-12-03T21:55:18.788Z"
     },
     {
-      "id": "e4e82cb9-d5fb-44ae-8901-887f377952b2",
+      "id": "20284a4a-8266-4bb5-a69e-9d17a9190ed8",
       "destinataireId": null,
       "destinataireRole": "IT",
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "NOUVELLE_DEMANDE",
-      "message": "Nouvelle demande d'arrivée : Léa Fontaine (Assistante) le 2026-12-03",
+      "message": "Nouvelle demande d'arrivée : Léa Fontaine (Assistante, France) le 2026-12-03. Matériel : 1 × Ordinateur portable, 1 × Badge d'accès",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.592Z"
+      "creeLe": "2026-12-03T21:55:18.791Z"
     },
     {
-      "id": "c6bccf63-2df0-49d3-b58a-e5c6741a8053",
+      "id": "dd511512-3dda-42a4-a3aa-c9386e2f31e6",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "NOUVELLE_DEMANDE",
       "message": "Arrivée prévue dans votre équipe : Léa Fontaine le 2026-12-03",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.592Z"
+      "creeLe": "2026-12-03T21:55:18.791Z"
     },
     {
-      "id": "65cdbc48-0073-473b-a6b7-fe4ab01f24a3",
+      "id": "e29d15b3-7cf5-4776-a8be-980276ebcde2",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.599Z"
+      "creeLe": "2026-12-03T21:55:18.794Z"
     },
     {
-      "id": "cc771415-7cfb-47cf-a22d-6e84607037ae",
+      "id": "3f5de927-aa18-43bc-bfd0-2c7b77455956",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.599Z"
+      "creeLe": "2026-12-03T21:55:18.794Z"
     },
     {
-      "id": "88447266-ab6e-4733-8bef-b3d2770050a4",
+      "id": "17131d37-358a-48f1-8fe5-ffc3f387436a",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : EN_COURS → VALIDEE",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.609Z"
+      "creeLe": "2026-12-03T21:55:18.799Z"
     },
     {
-      "id": "4ee6304b-528a-456f-95c6-f7d9cb925de0",
+      "id": "acec46e9-4de9-44fc-a770-c7e4b16f2991",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : EN_COURS → VALIDEE",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.609Z"
+      "creeLe": "2026-12-03T21:55:18.799Z"
     },
     {
-      "id": "cd861ab3-280f-40b2-9a66-3e4f33ea17f1",
-      "destinataireId": "u-rh",
-      "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Léa Fontaine : VALIDEE → ACTIF",
-      "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.617Z"
-    },
-    {
-      "id": "3c38fdf3-63b0-49ac-8ebd-240ca0e5adcf",
+      "id": "ad3d51d7-37c0-471c-a04c-f560a24d7614",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Léa Fontaine : VALIDEE → ACTIF",
-      "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.617Z"
-    },
-    {
-      "id": "32ec95f8-474b-47ad-b7d2-642db12e9a91",
-      "destinataireId": "37183619-5c4e-4644-8c72-a0ee4078b131",
-      "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Léa Fontaine : VALIDEE → ACTIF",
-      "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.617Z"
-    },
-    {
-      "id": "cb5dcd3d-df8c-4d66-a752-d0fb8970aa23",
-      "destinataireId": "u-manager",
-      "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "RECAPITULATIF",
-      "message": "Compte activé pour Léa Fontaine — poste : Assistante, service : Administration, arrivée : 2026-12-03, identifiant : lea.fontaine, email : lea.fontaine@flakt.example",
+      "message": "Compte activé pour Léa Fontaine — identifiant : lea.fontaine, accès : Session Windows, Messagerie Outlook, Microsoft Teams, Intranet FläktGroup. Voir le récapitulatif de la demande.",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.617Z"
+      "creeLe": "2026-12-03T21:55:18.804Z"
     },
     {
-      "id": "20b97506-62bc-4bde-ba87-e4cef00fe2b2",
+      "id": "555aa59e-67e3-498d-8961-7883a30b0fbb",
+      "destinataireId": null,
+      "destinataireRole": "RH",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
+      "type": "RECAPITULATIF",
+      "message": "Compte activé pour Léa Fontaine — identifiant : lea.fontaine, accès : Session Windows, Messagerie Outlook, Microsoft Teams, Intranet FläktGroup. Voir le récapitulatif de la demande.",
+      "luePar": [],
+      "creeLe": "2026-12-03T21:55:18.804Z"
+    },
+    {
+      "id": "b3f38f90-4324-44ce-99db-0f45007f4275",
+      "destinataireId": "82646521-669c-4a7d-91e7-768841e01673",
+      "destinataireRole": null,
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
+      "type": "RECAPITULATIF",
+      "message": "Bienvenue Léa ! Votre identifiant : lea.fontaine. Consultez votre récapitulatif et votre guide de prise en main.",
+      "luePar": [],
+      "creeLe": "2026-12-03T21:55:18.804Z"
+    },
+    {
+      "id": "ad3c5f39-70d8-4948-a449-091e8c2bb924",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : ACTIF → DEPART_PROGRAMME",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.624Z"
+      "creeLe": "2026-12-03T21:55:18.808Z"
     },
     {
-      "id": "8406a844-026a-4ff8-a164-e300cadb66d0",
-      "destinataireId": "37183619-5c4e-4644-8c72-a0ee4078b131",
+      "id": "1c0f5126-23c0-4abd-84bb-2b84b1de93d4",
+      "destinataireId": "82646521-669c-4a7d-91e7-768841e01673",
       "destinataireRole": null,
-      "demandeId": "4972397c-8c06-4564-b180-708a1aad9ba2",
+      "demandeId": "3cfba30c-83b8-4b5b-a024-3aa11cd4a41a",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Léa Fontaine : ACTIF → DEPART_PROGRAMME",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.624Z"
+      "creeLe": "2026-12-03T21:55:18.808Z"
     },
     {
-      "id": "ca686a63-1a8f-41a5-ad9c-a806303727db",
+      "id": "628f6a9b-cf37-455b-8a79-4a5631a665a5",
       "destinataireId": null,
       "destinataireRole": "IT",
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "NOUVELLE_DEMANDE",
-      "message": "Nouvelle demande d'arrivée : Lucas Petit (Développeur) le 2026-12-03",
+      "message": "Nouvelle demande d'arrivée : Lucas Petit (Développeur, Maroc) le 2026-12-03. Matériel : 1 × Ordinateur portable, 1 × Écran, 1 × Casque",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.634Z"
+      "creeLe": "2026-12-03T21:55:18.811Z"
     },
     {
-      "id": "1d6d27f3-f189-4386-ba1e-65efeb850b6c",
+      "id": "c78a1043-a7e7-4ce6-bd45-b1a2eaf15833",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "NOUVELLE_DEMANDE",
       "message": "Arrivée prévue dans votre équipe : Lucas Petit le 2026-12-03",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.634Z"
+      "creeLe": "2026-12-03T21:55:18.811Z"
     },
     {
-      "id": "885322e4-e6ec-46a8-b59a-4cb173ea089a",
+      "id": "26a8b8d2-c4de-4b23-9f53-f0eeac096884",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Lucas Petit : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.642Z"
+      "creeLe": "2026-12-03T21:55:18.813Z"
     },
     {
-      "id": "e724133d-8272-4f03-86fc-a72ec5eea3c2",
+      "id": "697c7ffe-dffa-497e-b70a-44b63435a964",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Lucas Petit : ENVOYEE → EN_COURS",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.642Z"
+      "creeLe": "2026-12-03T21:55:18.813Z"
     },
     {
-      "id": "8cc02996-dd14-4bcc-a213-c94aa6794d25",
+      "id": "f95d3308-e422-472a-b95b-21751a6feea1",
       "destinataireId": "u-rh",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Lucas Petit : EN_COURS → VALIDEE",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.650Z"
+      "creeLe": "2026-12-03T21:55:18.819Z"
     },
     {
-      "id": "3103785a-6298-41fb-a36f-e58d634a62af",
+      "id": "5f423b99-ae4f-4594-9506-aed619fa3d38",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "CHANGEMENT_STATUT",
       "message": "Demande de Lucas Petit : EN_COURS → VALIDEE",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.650Z"
+      "creeLe": "2026-12-03T21:55:18.819Z"
     },
     {
-      "id": "488ccf28-f8f7-40e4-b1e8-0011603d353d",
-      "destinataireId": "u-rh",
-      "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Lucas Petit : VALIDEE → ACTIF",
-      "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.656Z"
-    },
-    {
-      "id": "fda3f81f-07ba-4776-879c-326b299a4d1e",
+      "id": "0bafd3b6-93c3-4e43-ac33-952215c98e6b",
       "destinataireId": "u-manager",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Lucas Petit : VALIDEE → ACTIF",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
+      "type": "RECAPITULATIF",
+      "message": "Compte activé pour Lucas Petit — identifiant : lucas.petit, accès : Session Windows, Messagerie Outlook, Microsoft Teams, Intranet FläktGroup. Voir le récapitulatif de la demande.",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.656Z"
+      "creeLe": "2026-12-03T21:55:18.823Z"
     },
     {
-      "id": "5f321f7b-acc5-49fb-a7b5-bf7e2cbc614a",
+      "id": "d05e1286-c88f-4a55-8218-f34aada6cf73",
+      "destinataireId": null,
+      "destinataireRole": "RH",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
+      "type": "RECAPITULATIF",
+      "message": "Compte activé pour Lucas Petit — identifiant : lucas.petit, accès : Session Windows, Messagerie Outlook, Microsoft Teams, Intranet FläktGroup. Voir le récapitulatif de la demande.",
+      "luePar": [],
+      "creeLe": "2026-12-03T21:55:18.823Z"
+    },
+    {
+      "id": "b2126a90-432b-4ffa-9e28-ba4f38946422",
       "destinataireId": "u-employe",
       "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
-      "type": "CHANGEMENT_STATUT",
-      "message": "Demande de Lucas Petit : VALIDEE → ACTIF",
-      "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.656Z"
-    },
-    {
-      "id": "d2a35d45-f484-4f46-ada2-f5bf3142f065",
-      "destinataireId": "u-manager",
-      "destinataireRole": null,
-      "demandeId": "1e4496f8-6fb8-4c6f-bff2-e5dd9bada2ba",
+      "demandeId": "df2cded8-8dd8-4e33-b3ac-d093feb036bf",
       "type": "RECAPITULATIF",
-      "message": "Compte activé pour Lucas Petit — poste : Développeur, service : Informatique, arrivée : 2026-12-03, identifiant : lucas.petit, email : lucas.petit@flakt.example",
+      "message": "Bienvenue Lucas ! Votre identifiant : lucas.petit. Consultez votre récapitulatif et votre guide de prise en main.",
       "luePar": [],
-      "creeLe": "2026-12-03T21:10:23.656Z"
+      "creeLe": "2026-12-03T21:55:18.823Z"
     }
   ]
 }
