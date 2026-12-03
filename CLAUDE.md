@@ -25,6 +25,7 @@ Référence du projet : docs/cahier-des-charges.md — toujours vérifier que le
 - `lib/auth.js` : `lireActeur(request)` (headers `x-role` / `x-user-id`), `exigerRole`
 - `lib/demandes.js` : `creerDemande`, `listerDemandes`, `obtenirDemande`, `verifierMateriel`, `changerStatut`, `listerBoitesMail`, `traiterEcheances`, `simulerRappelJ7`
 - `lib/guide.js` : `obtenirGuide`, `marquerEtapeGuide`
+- `lib/presentation.js` : textes d'accessibilité (EX-05) `libelleStatut` et `annonce` (aria-live), calculés à chaque réponse et **jamais stockés**. Toute fonction qui renvoie une demande passe par `presenterDemande(demande, acteur)`.
 - `lib/notifications.js`, `lib/utilisateurs.js`, `lib/erreurs.js` (`ErreurMetier`, `reponseErreur`)
 - `lib/api.js` : `routeApi(handler, { roles })` enveloppe chaque route (vérifie l'acteur, attend `params`, renvoie `{ erreur }` en cas d'erreur, relance les signaux internes de Next.js avec `unstable_rethrow`) et `lireCorps(request)`
 - `app/api/**/route.js` : routes fines qui appellent `lib/`. Toute nouvelle route passe par `routeApi`.

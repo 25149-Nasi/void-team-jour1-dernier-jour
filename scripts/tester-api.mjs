@@ -95,6 +95,42 @@ await verifier("GET /api/demandes (MANAGER2) → seulement son équipe", appel("
 await verifier("GET /api/demandes (EMPLOYE) → seulement la sienne", appel("GET", "/api/demandes", EMPLOYE), 200, (d) => d.length === 1 && d[0].utilisateurId === "u-employe");
 await verifier("GET /api/demandes?statut=REFUSEE (IT) → filtrées", appel("GET", "/api/demandes?statut=REFUSEE", IT), 200, (d) => d.length >= 1 && d.every((x) => x.statut === "REFUSEE"));
 
+/* ---------- Accessibilité : libellés et annonces aria-live (données de départ) ---------- */
+console.log("— Accessibilité (libellés et annonces)");
+await verifier("chaque demande a un libelleStatut et une annonce", appel("GET", "/api/demandes", ADMIN), 200, (d) => d.every((x) => typeof x.libelleStatut === "string" && x.libelleStatut && typeof x.annonce === "string" && x.annonce));
+await verifier(
+  "IT : annonce de la pause matériel avec le nom",
+  appel("GET", "/api/demandes?statut=EN_PAUSE", IT),
+  200,
+  (d) => d[0].libelleStatut === "En pause" && d[0].annonce === "La demande de Nicolas Garcia est en pause : matériel indisponible, une demande d'achat est lancée.",
+);
+await verifier("RH (demandeur) : « Votre demande est en pause… »", appel("GET", "/api/demandes?statut=EN_PAUSE", RH), 200, (d) => d[0].annonce.startsWith("Votre demande est en pause : matériel indisponible"));
+await verifier("refus : libellé + motif dans l'annonce", appel("GET", "/api/demandes?statut=REFUSEE", IT), 200, (d) => d[0].libelleStatut === "Refusée" && d[0].annonce === "La demande de Chloé Roux est refusée : Poste non budgété.");
+await verifier("employé : « Votre compte est actif. Identifiant : lucas.petit. »", appel("GET", "/api/demandes", EMPLOYE), 200, (d) => d[0].libelleStatut === "Compte actif" && d[0].annonce === "Votre compte est actif. Identifiant : lucas.petit.");
+await verifier("départ programmé : date écrite en toutes lettres", appel("GET", "/api/demandes?statut=DEPART_PROGRAMME", MANAGER), 200, (d) => d[0].libelleStatut === "Départ programmé" && /sera fermé le \d{1,2} [a-zéû]+ \d{4}\.$/.test(d[0].annonce));
+const enPause = (await appel("GET", "/api/demandes?statut=EN_PAUSE", IT)).donnees[0];
+await verifier(
+  "historique : libellés des statuts pour la frise",
+  appel("GET", `/api/demandes/${enPause.id}`, IT),
+  200,
+  (d) => d.historique[0].libelleAncienStatut === null && d.historique[0].libelleNouveauStatut === "Envoyée" && d.historique.at(-1).libelleNouveauStatut === "En pause",
+);
+await verifier(
+  "boîtes mail : libellé de l'état et annonce",
+  appel("GET", "/api/boites-mail", IT),
+  200,
+  (d) => d.some((b) => b.libelleEtatBoiteMail === "Active" && b.libelleStatut === "Départ programmé" && b.annonce.includes("puis sera suivie par Julie Durand")),
+);
+await verifier(
+  "guide (Lucas, 2/6) : libellés d'étapes, annonces des étapes terminées et du guide",
+  appel("GET", "/api/guide", EMPLOYE),
+  200,
+  (d) => d.etapes[0].libelle === "Étape 1 sur 6 : Se connecter pour la première fois" &&
+    d.etapes[0].annonce === "Étape terminée : Se connecter pour la première fois." &&
+    d.etapes[2].annonce === null &&
+    d.annonce === "Guide de prise en main : 2 étapes terminées sur 6." && d.progression.texte === "2 étapes terminées sur 6",
+);
+
 /* ---------- Création (EX-01 : nom, poste, pays, manager, besoin matériel) ---------- */
 console.log("— Création d'une demande");
 const nouvelle = {
@@ -154,7 +190,9 @@ await verifier(
   "pause MATERIEL_INDISPONIBLE + demandeInvestissement = true → 200",
   statut(IT, { nouveauStatut: "EN_PAUSE", motif: "MATERIEL_INDISPONIBLE", demandeInvestissement: true }),
   200,
-  (d) => d.demande.pause.demandeInvestissement === true && d.demande.pause.articlesIndisponibles.length === 1 && d.historique.articlesIndisponibles[0].type === "ORDINATEUR",
+  (d) => d.demande.pause.demandeInvestissement === true && d.demande.pause.articlesIndisponibles.length === 1 && d.historique.articlesIndisponibles[0].type === "ORDINATEUR" &&
+    d.demande.libelleStatut === "En pause" && d.historique.libelleNouveauStatut === "En pause" &&
+    d.demande.annonce === "La demande de Jean Testeur est en pause : matériel indisponible, une demande d'achat est lancée.",
 );
 await verifier("l'ADMIN reçoit la demande d'achat", appel("GET", "/api/notifications", ADMIN), 200, (d) => d.some((n) => n.type === "DEMANDE_INVESTISSEMENT" && n.demandeId === id));
 await verifier("PATCH matériel pendant la pause : ordinateur arrivé → 200", materiel(IT, [{ id: "a1", disponibilite: "DISPONIBLE" }]), 200, (d) => d.besoinMateriel.every((a) => a.disponibilite === "DISPONIBLE"));
@@ -189,7 +227,13 @@ await verifier("GET /api/guide (employé) → 6 étapes, 0 %", guide(employeTest
 await verifier("PATCH étape inconnue → 400", guide(employeTest, "PATCH", { etapeId: "inconnue" }), 400);
 await verifier("PATCH terminee non booléen → 400", guide(employeTest, "PATCH", { etapeId: "securite", terminee: "oui" }), 400);
 await verifier("PATCH par le MANAGER → 403", guide(MANAGER, "PATCH", { etapeId: "securite" }, `?demandeId=${id}`), 403);
-await verifier("PATCH étape securite → 1/6", guide(employeTest, "PATCH", { etapeId: "securite" }), 200, (d) => d.progression.terminees === 1 && d.etapes.find((e) => e.id === "securite").terminee);
+await verifier(
+  "PATCH étape securite → 1/6 + annonce aria-live",
+  guide(employeTest, "PATCH", { etapeId: "securite" }),
+  200,
+  (d) => d.progression.terminees === 1 && d.etapes.find((e) => e.id === "securite").annonce === "Étape terminée : Sécuriser son compte." &&
+    d.annonce === "Étape « Sécuriser son compte » terminée. 1 étape terminée sur 6.",
+);
 await verifier("PATCH securite terminee=false → 0/6", guide(employeTest, "PATCH", { etapeId: "securite", terminee: false }), 200, (d) => d.progression.terminees === 0);
 await verifier("GET guide par le MANAGER sans demandeId → 400", guide(MANAGER), 400);
 await verifier("GET guide par le MANAGER avec demandeId → 200", guide(MANAGER, "GET", undefined, `?demandeId=${id}`), 200, (d) => d.etapes.length === 6);
@@ -200,7 +244,7 @@ let dernier;
 for (const etapeId of ["premiere-connexion", "securite", "messagerie", "materiel", "espace", "manager"]) {
   dernier = await appel("PATCH", "/api/guide", employeTest, { etapeId });
 }
-await verifier("toutes les étapes terminées → guide terminé", Promise.resolve(dernier), 200, (d) => d.termine && d.progression.pourcentage === 100 && d.termineLe);
+await verifier("toutes les étapes terminées → guide terminé", Promise.resolve(dernier), 200, (d) => d.termine && d.progression.pourcentage === 100 && d.termineLe && d.annonce === "Bravo, vous avez terminé votre guide de prise en main !");
 await verifier("le manager est prévenu que le guide est terminé", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "GUIDE_TERMINE" && n.demandeId === id));
 
 /* ---------- Départ et boîte mail (EX-04) ---------- */

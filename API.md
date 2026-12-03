@@ -62,6 +62,42 @@ Toujours `{ "erreur": "message lisible en français" }`, avec :
 | MANAGER         | Celles de son équipe (`managerId` = son id)               |
 | EMPLOYE         | Uniquement la sienne (visible une fois son compte activé) |
 
+### Accessibilité : libellés et annonces (pour le Membre 3, EX-05)
+
+Ces champs sont **calculés à chaque réponse et jamais stockés**. Ils suivent donc toujours le vrai statut.
+
+| Où                                   | Champ                    | Exemple                                                                 |
+| ------------------------------------ | ------------------------ | ----------------------------------------------------------------------- |
+| Chaque **Demande**                   | `libelleStatut`          | `"En pause"`, `"Validée"`, `"Compte actif"`                              |
+| Chaque **Demande**                   | `annonce`                | `"Votre demande est en pause : matériel indisponible, une demande d'achat est lancée."` |
+| Chaque entrée d'**historique**       | `libelleAncienStatut`, `libelleNouveauStatut` | `null` → `"Envoyée"`, `"En cours"` → `"En pause"`        |
+| Chaque **boîte mail** (`/api/boites-mail`) | `libelleStatut`, `libelleEtatBoiteMail`, `annonce` | `"Suivie"`, `"La boîte mail de Léa Fontaine est suivie par Julie Durand jusqu'au 6 février 2027."` |
+| Chaque **étape du guide**            | `libelle`                | `"Étape 2 sur 6 : Sécuriser son compte"`                                 |
+| Chaque **étape du guide**            | `annonce`                | `"Étape terminée : Sécuriser son compte."` (`null` si pas terminée)      |
+| Le **guide**                         | `annonce`, `progression.texte` | `"Étape « Sécuriser son compte » terminée. 3 étapes terminées sur 6."` |
+
+**L'annonce s'adapte à la personne qui lit :**
+- l'employé lit « Votre compte… » et « Votre demande… » ;
+- le RH qui a créé la demande lit « Votre demande… » ;
+- les autres (IT, manager, admin) lisent « La demande de Léa Fontaine… ».
+
+Les dates sont écrites en toutes lettres (« 8 décembre 2026 »), pour être bien lues par les lecteurs d'écran.
+
+| Statut             | `libelleStatut`    | `annonce` (vue par l'IT)                                                        |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------- |
+| `ENVOYEE`          | Envoyée            | La demande de X a été envoyée et attend sa prise en charge par l'IT.            |
+| `EN_COURS`         | En cours           | La demande de X est en cours de traitement par l'IT.                            |
+| `EN_PAUSE`         | En pause           | La demande de X est en pause : matériel indisponible, une demande d'achat est lancée. |
+| `VALIDEE`          | Validée            | La demande de X est validée : le compte va être activé.                         |
+| `REFUSEE`          | Refusée            | La demande de X est refusée : Poste non budgété.                                |
+| `ACTIF`            | Compte actif       | Le compte de X est actif. Identifiant : x.y.                                    |
+| `DEPART_PROGRAMME` | Départ programmé   | Le compte de X sera fermé le 8 décembre 2026.                                   |
+| `FERME`            | Compte fermé       | Le compte de X est fermé. (+ « Les données personnelles ont été supprimées. » après anonymisation) |
+
+**Conseils d'usage :**
+- Mettre `annonce` dans une zone `<p aria-live="polite">` après chaque action ou rafraîchissement.
+- Afficher `libelleStatut` avec une icône, jamais la couleur seule (EX-05).
+
 ---
 
 ## Récapitulatif des routes
@@ -131,6 +167,8 @@ ENVOYEE → EN_COURS ⇄ EN_PAUSE
   "managerId": "u-manager",
   "dateArrivee": "2026-12-10",
   "statut": "EN_PAUSE",
+  "libelleStatut": "En pause",
+  "annonce": "La demande de Nicolas Garcia est en pause : matériel indisponible, une demande d'achat est lancée.",
   "pause": {
     "motif": "MATERIEL_INDISPONIBLE",
     "depuis": "2026-12-03T10:15:00.000Z",
@@ -379,14 +417,26 @@ Réponse `200` : la demande mise à jour et l'entrée d'historique créée :
 {
   "demandeId": "1b7c…",
   "etapes": [
-    { "id": "premiere-connexion", "titre": "Se connecter pour la première fois", "description": "Connectez-vous avec l'identifiant indiqué dans votre récapitulatif, puis changez votre mot de passe temporaire.", "ordre": 1, "terminee": true, "termineeLe": "2026-12-03T11:05:00.000Z" },
-    { "id": "securite", "titre": "Sécuriser son compte", "description": "Activez la double authentification sur votre téléphone.", "ordre": 2, "terminee": false, "termineeLe": null }
+    { "id": "premiere-connexion", "titre": "Se connecter pour la première fois", "description": "Connectez-vous avec l'identifiant indiqué dans votre récapitulatif, puis changez votre mot de passe temporaire.", "ordre": 1,
+      "libelle": "Étape 1 sur 6 : Se connecter pour la première fois", "terminee": true, "termineeLe": "2026-12-03T11:05:00.000Z", "annonce": "Étape terminée : Se connecter pour la première fois." },
+    { "id": "securite", "titre": "Sécuriser son compte", "description": "Activez la double authentification sur votre téléphone.", "ordre": 2,
+      "libelle": "Étape 2 sur 6 : Sécuriser son compte", "terminee": false, "termineeLe": null, "annonce": null }
   ],
-  "progression": { "terminees": 1, "total": 6, "pourcentage": 17 },
+  "progression": { "terminees": 1, "total": 6, "pourcentage": 17, "texte": "1 étape terminée sur 6" },
   "termine": false,
-  "termineLe": null
+  "termineLe": null,
+  "annonce": "Guide de prise en main : 1 étape terminée sur 6."
 }
 ```
+
+Valeurs de l'**`annonce` du guide** :
+
+| Situation                          | `annonce`                                                         |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `GET`                              | « Guide de prise en main : 2 étapes terminées sur 6. »            |
+| `PATCH`, étape terminée            | « Étape « Sécuriser son compte » terminée. 3 étapes terminées sur 6. » |
+| `PATCH`, étape décochée            | « Étape « Sécuriser son compte » marquée comme non terminée. 2 étapes terminées sur 6. » |
+| Toutes les étapes terminées        | « Bravo, vous avez terminé votre guide de prise en main ! »       |
 
 Les 6 étapes ont pour ids : `premiere-connexion`, `securite`, `messagerie`, `materiel`, `espace`, `manager`.
 
@@ -412,11 +462,14 @@ Les 6 étapes ont pour ids : `premiere-connexion`, `securite`, `messagerie`, `ma
     "demandeId": "1b7c…",
     "collaborateur": { "nom": "Fontaine", "prenom": "Léa", "email": "lea.fontaine@flakt.example" },
     "statut": "DEPART_PROGRAMME",
+    "libelleStatut": "Départ programmé",
     "dateFermeture": "2026-12-08",
     "suiviPar": { "type": "MANAGER", "utilisateurId": "u-manager", "libelle": "Julie Durand" },
     "dureeSuiviBoiteMail": 60,
     "suiviBoiteMailJusquau": "2027-02-06",
-    "etatBoiteMail": "ACTIVE"
+    "etatBoiteMail": "ACTIVE",
+    "libelleEtatBoiteMail": "Active",
+    "annonce": "La boîte mail de Léa Fontaine reste active jusqu'à la fermeture du 8 décembre 2026, puis sera suivie par Julie Durand."
   }
 ]
 ```
@@ -536,7 +589,7 @@ Invoke-RestMethod https://<site>.vercel.app/api/admin/reset -Method Post -Header
 
 ## Tester l'API
 
-Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (102 vérifications). Le test commence et finit par `POST /api/admin/reset` : les données de départ sont restaurées à la fin.
+Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (111 vérifications). Le test commence et finit par `POST /api/admin/reset` : les données de départ sont restaurées à la fin.
 
 Pour tester le site déployé : `$env:BASE_URL="https://<site>.vercel.app"; npm run test:api`. Attention, cela réinitialise aussi les données du site.
 
