@@ -1,72 +1,94 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { appelerApi, formaterDate } from "./api";
 
-const ETAPES = [
-  {
-    titre: "Dashboard",
-    icone: "🏠",
-    description:
-      "Votre tableau de bord est la page d'accueil de votre espace. Il résume vos tâches du jour, vos accès actifs et les actions qui vous attendent.",
-    conseil: "Commencez chaque journée par cette page.",
-  },
-  {
-    titre: "Profil",
-    icone: "👤",
-    description:
-      "Dans votre profil, vous pouvez vérifier vos informations (nom, poste, pays, manager), changer votre mot de passe, activer la double authentification et choisir votre langue.",
-    conseil: "Vérifiez que vos informations sont exactes dès le Jour 1.",
-  },
-  {
-    titre: "Suivi des demandes",
-    icone: "📋",
-    description:
-      "Suivez l'avancement de vos demandes (matériel, accès, logiciels) grâce à des statuts clairs : Envoyée, En cours, En pause, Validée ou Refusée. Chaque changement est affiché dans l'historique.",
-    conseil: "Chaque statut est affiché avec une icône et un mot, pas seulement une couleur.",
-  },
-  {
-    titre: "Notifications",
-    icone: "🔔",
-    description:
-      "Les notifications vous informent des changements importants : demande validée, rappel d'une échéance, message de votre manager ou de l'IT.",
-    conseil: "Les nouvelles notifications sont annoncées aux lecteurs d'écran.",
-  },
-];
+// Détails affichés en plus pour certaines étapes du backend.
+// « Suivi des demandes » et « Notifications » font partie de l'étape « espace ».
+const DETAILS_ETAPE = {
+  espace: [
+    {
+      titre: "Suivi de votre dossier",
+      texte:
+        "Voyez où en est votre demande grâce à des statuts clairs (Envoyée, En cours, En pause, Validée ou Refusée) et à l'historique de chaque changement.",
+    },
+    {
+      titre: "Notifications",
+      texte:
+        "Recevez les informations importantes : récapitulatif d'activation, rappels d'échéance et messages de votre manager ou de l'IT.",
+    },
+  ],
+};
 
 const btnBase =
   "inline-flex items-center gap-2 rounded-md px-4 py-2 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-not-allowed";
 
-export default function OnboardingGuide() {
-  const [index, setIndex] = useState(0);
-  const [termine, setTermine] = useState(false);
+function texteProgression({ terminees, total, pourcentage }) {
+  const mot = terminees > 1 ? "étapes terminées" : "étape terminée";
+  return `${terminees} ${mot} sur ${total} (${pourcentage} %)`;
+}
+
+export default function OnboardingGuide({ guideInitial }) {
+  const [guide, setGuide] = useState(guideInitial);
+  // On ouvre le guide sur la première étape pas encore terminée.
+  const [index, setIndex] = useState(() =>
+    Math.max(0, guideInitial.etapes.findIndex((e) => !e.terminee)),
+  );
+  const [enregistrement, setEnregistrement] = useState(false);
+  const [annonce, setAnnonce] = useState("");
+  const [erreur, setErreur] = useState("");
   const titreRef = useRef(null);
   const aDejaNavigue = useRef(false);
   const id = useId();
 
-  const etape = ETAPES[index];
+  const { etapes, progression } = guide;
+  const etape = etapes[index];
+  const details = DETAILS_ETAPE[etape.id];
   const estPremiere = index === 0;
-  const estDerniere = index === ETAPES.length - 1;
+  const estDerniere = index === etapes.length - 1;
 
-  // Après chaque changement d'étape (sauf au chargement), le focus va sur le
-  // titre de l'étape : l'utilisateur clavier / lecteur d'écran sait où il est.
+  // Après un changement d'étape (pas au chargement), le focus va sur le titre :
+  // l'utilisateur clavier ou lecteur d'écran sait où il se trouve.
   useEffect(() => {
     if (aDejaNavigue.current) titreRef.current?.focus();
-  }, [index, termine]);
+  }, [index]);
 
   function allerA(nouvelIndex) {
     aDejaNavigue.current = true;
-    setTermine(false);
-    setIndex(Math.max(0, Math.min(ETAPES.length - 1, nouvelIndex)));
+    setErreur("");
+    setIndex(Math.max(0, Math.min(etapes.length - 1, nouvelIndex)));
   }
 
-  function terminer() {
-    aDejaNavigue.current = true;
-    setTermine(true);
+  async function basculerEtape(terminee) {
+    if (enregistrement) return;
+    setEnregistrement(true);
+    setErreur("");
+    setAnnonce("Enregistrement en cours…");
+    try {
+      const maj = await appelerApi("/api/guide", {
+        method: "PATCH",
+        corps: { etapeId: etape.id, terminee },
+      });
+      setGuide(maj);
+      let message = terminee
+        ? `Étape « ${etape.titre} » validée.`
+        : `Étape « ${etape.titre} » marquée comme non terminée.`;
+      message += ` ${texteProgression(maj.progression)}.`;
+      if (maj.termine && !guide.termine) {
+        message += " Guide terminé : votre manager a été prévenu.";
+      }
+      setAnnonce(message);
+    } catch (e) {
+      setAnnonce("");
+      setErreur(`L'étape n'a pas pu être enregistrée. ${e.message}`);
+    } finally {
+      setEnregistrement(false);
+    }
   }
 
   function onKeyDown(e) {
-    // Échap : revenir au début du guide.
-    if (e.key === "Escape") {
+    // Échap : revenir à la première étape.
+    if (e.key === "Escape" && index !== 0) {
       e.preventDefault();
       allerA(0);
     }
@@ -75,7 +97,6 @@ export default function OnboardingGuide() {
   return (
     <section
       aria-labelledby={`${id}-titre`}
-      aria-roledescription="guide de prise en main"
       onKeyDown={onKeyDown}
       className="rounded-lg border border-slate-300 bg-white p-6 shadow-sm"
     >
@@ -83,23 +104,61 @@ export default function OnboardingGuide() {
         Guide de prise en main
       </h2>
       <p className="mt-1 text-slate-700">
-        Découvrez votre espace en {ETAPES.length} étapes. Utilisez{" "}
-        <kbd className="rounded border border-slate-400 bg-slate-100 px-1">Tab</kbd>{" "}
-        et{" "}
+        Avancez à votre rythme : cochez chaque étape une fois terminée, votre
+        progression est enregistrée. Utilisez{" "}
+        <kbd className="rounded border border-slate-400 bg-slate-100 px-1">Tab</kbd>,{" "}
         <kbd className="rounded border border-slate-400 bg-slate-100 px-1">Entrée</kbd>{" "}
-        pour naviguer,{" "}
+        ou{" "}
+        <kbd className="rounded border border-slate-400 bg-slate-100 px-1">Espace</kbd>{" "}
+        pour naviguer, et{" "}
         <kbd className="rounded border border-slate-400 bg-slate-100 px-1">Échap</kbd>{" "}
-        pour revenir au début.
+        pour revenir à la première étape.
       </p>
 
-      {/* Indicateur de progression : chaque étape est un bouton accessible */}
+      {/* Progression : texte visible + barre (jamais la couleur seule) */}
+      <div className="mt-5">
+        <p id={`${id}-progression`} className="font-semibold text-slate-900">
+          Progression : {texteProgression(progression)}
+        </p>
+        <div
+          role="progressbar"
+          aria-labelledby={`${id}-progression`}
+          aria-valuemin={0}
+          aria-valuemax={progression.total}
+          aria-valuenow={progression.terminees}
+          aria-valuetext={texteProgression(progression)}
+          className="mt-2 h-3 w-full overflow-hidden rounded-full border border-slate-400 bg-slate-100"
+        >
+          <div
+            className="h-full bg-blue-800 transition-[width] motion-reduce:transition-none"
+            style={{ width: `${progression.pourcentage}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Annonces pour les lecteurs d'écran (étape validée, progression) */}
+      <p aria-live="polite" aria-atomic="true" className="sr-only">
+        {annonce}
+      </p>
+
+      {guide.termine && (
+        <div className="mt-5 flex items-start gap-3 rounded-lg border-2 border-green-700 bg-green-50 p-4 text-green-950">
+          <span aria-hidden="true" className="text-2xl leading-none">🎉</span>
+          <p>
+            <strong>Guide terminé</strong>
+            {guide.termineLe && <> le {formaterDate(guide.termineLe, true)}</>}.
+            Votre manager a été prévenu. Bon début chez FläktGroup !
+          </p>
+        </div>
+      )}
+
+      {/* Liste des étapes : chaque étape est un bouton */}
       <nav aria-label="Étapes du guide" className="mt-5">
         <ol className="flex flex-wrap gap-2">
-          {ETAPES.map((e, i) => {
-            const courante = i === index && !termine;
-            const faite = i < index || termine;
+          {etapes.map((e, i) => {
+            const courante = i === index;
             return (
-              <li key={e.titre}>
+              <li key={e.id}>
                 <button
                   type="button"
                   onClick={() => allerA(i)}
@@ -107,14 +166,16 @@ export default function OnboardingGuide() {
                   className={`${btnBase} border-2 text-sm ${
                     courante
                       ? "border-blue-900 bg-blue-900 text-white"
-                      : faite
-                        ? "border-green-700 bg-green-50 text-green-900"
+                      : e.terminee
+                        ? "border-green-700 bg-green-50 text-green-900 hover:bg-green-100"
                         : "border-slate-400 bg-white text-slate-800 hover:bg-slate-100"
                   }`}
                 >
-                  <span aria-hidden="true">{faite ? "✓" : i + 1}</span>
+                  <span aria-hidden="true">{e.terminee ? "✓" : e.ordre}</span>
                   {e.titre}
-                  {faite && <span className="sr-only">(vue)</span>}
+                  <span className="sr-only">
+                    {e.terminee ? " (terminée)" : " (à faire)"}
+                  </span>
                 </button>
               </li>
             );
@@ -122,102 +183,86 @@ export default function OnboardingGuide() {
         </ol>
       </nav>
 
+      {/* Étape affichée */}
       <div
-        role="progressbar"
-        aria-label="Progression du guide"
-        aria-valuemin={1}
-        aria-valuemax={ETAPES.length}
-        aria-valuenow={termine ? ETAPES.length : index + 1}
-        aria-valuetext={
-          termine ? "Guide terminé" : `Étape ${index + 1} sur ${ETAPES.length}`
-        }
-        className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+        aria-busy={enregistrement}
+        className="mt-5 rounded-lg border border-sky-300 bg-sky-50 p-5"
       >
-        <div
-          className="h-full bg-blue-800 transition-[width] motion-reduce:transition-none"
-          style={{
-            width: `${((termine ? ETAPES.length : index + 1) / ETAPES.length) * 100}%`,
-          }}
-        />
-      </div>
+        <p className="text-sm font-semibold text-slate-700">
+          Étape {etape.ordre} sur {etapes.length} —{" "}
+          {etape.terminee ? (
+            <span className="text-green-900">
+              <span aria-hidden="true">✓</span> Terminée
+              {etape.termineeLe && <> le {formaterDate(etape.termineeLe, true)}</>}
+            </span>
+          ) : (
+            <span>
+              <span aria-hidden="true">○</span> À faire
+            </span>
+          )}
+        </p>
+        <h3
+          ref={titreRef}
+          tabIndex={-1}
+          className="mt-1 text-lg font-bold text-blue-900 focus-visible:outline-3 focus-visible:outline-amber-500"
+        >
+          {etape.titre}
+        </h3>
+        <p className="mt-2">{etape.description}</p>
 
-      {/* Zone annoncée aux lecteurs d'écran à chaque changement */}
-      <p aria-live="polite" className="sr-only">
-        {termine
-          ? "Guide terminé."
-          : `Étape ${index + 1} sur ${ETAPES.length} : ${etape.titre}`}
-      </p>
+        {details && (
+          <dl className="mt-3 space-y-2 border-s-4 border-blue-800 ps-3">
+            {details.map((d) => (
+              <div key={d.titre}>
+                <dt className="font-semibold text-slate-900">{d.titre}</dt>
+                <dd className="text-slate-800">{d.texte}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
-      <div className="mt-5 rounded-lg border border-sky-300 bg-sky-50 p-5">
-        {termine ? (
-          <>
-            <h3
-              ref={titreRef}
-              tabIndex={-1}
-              className="flex items-center gap-2 text-lg font-bold text-green-900 focus-visible:outline-3 focus-visible:outline-amber-500"
-            >
-              <span aria-hidden="true">🎉</span> Guide terminé
-            </h3>
-            <p className="mt-2">
-              Vous connaissez maintenant les 4 espaces principaux. Bon premier
-              jour chez FläktGroup !
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-sm font-semibold text-slate-700">
-              Étape {index + 1} sur {ETAPES.length}
-            </p>
-            <h3
-              ref={titreRef}
-              tabIndex={-1}
-              className="mt-1 flex items-center gap-2 text-lg font-bold text-blue-900 focus-visible:outline-3 focus-visible:outline-amber-500"
-            >
-              <span aria-hidden="true">{etape.icone}</span> {etape.titre}
-            </h3>
-            <p className="mt-2">{etape.description}</p>
-            <p className="mt-3 border-s-4 border-blue-800 ps-3 text-slate-800">
-              <strong>Conseil :</strong> {etape.conseil}
-            </p>
-          </>
+        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-md border-2 border-slate-400 bg-white px-4 py-3 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-500">
+          <input
+            type="checkbox"
+            checked={etape.terminee}
+            onChange={(e) => basculerEtape(e.target.checked)}
+            aria-describedby={erreur ? `${id}-erreur` : undefined}
+            className="h-5 w-5 accent-blue-900"
+          />
+          J&apos;ai terminé cette étape
+          {enregistrement && (
+            <span className="font-normal text-slate-700">(enregistrement…)</span>
+          )}
+        </label>
+
+        {erreur && (
+          <p
+            id={`${id}-erreur`}
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-md border-2 border-red-700 bg-red-50 p-3 text-red-950"
+          >
+            <span aria-hidden="true">⚠️</span> {erreur}
+          </p>
         )}
       </div>
 
       <div className="mt-5 flex flex-wrap justify-between gap-3">
         <button
           type="button"
-          onClick={() => (termine ? allerA(ETAPES.length - 1) : allerA(index - 1))}
-          disabled={estPremiere && !termine}
+          onClick={() => allerA(index - 1)}
+          disabled={estPremiere}
           className={`${btnBase} border-2 border-blue-900 bg-white text-blue-900 hover:bg-blue-50 disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600`}
         >
           <span aria-hidden="true">←</span> Précédent
         </button>
-
-        {termine ? (
-          <button
-            type="button"
-            onClick={() => allerA(0)}
-            className={`${btnBase} bg-blue-900 text-white hover:bg-blue-800`}
-          >
-            <span aria-hidden="true">↺</span> Revoir le guide
-          </button>
-        ) : estDerniere ? (
-          <button
-            type="button"
-            onClick={terminer}
-            className={`${btnBase} bg-green-800 text-white hover:bg-green-900`}
-          >
-            Terminer <span aria-hidden="true">✓</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => allerA(index + 1)}
-            className={`${btnBase} bg-blue-900 text-white hover:bg-blue-800`}
-          >
-            Suivant <span aria-hidden="true">→</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => allerA(index + 1)}
+          disabled={estDerniere}
+          className={`${btnBase} bg-blue-900 text-white hover:bg-blue-800 disabled:bg-slate-100 disabled:text-slate-600`}
+        >
+          Suivant <span aria-hidden="true">→</span>
+        </button>
       </div>
     </section>
   );
