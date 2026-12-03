@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed.mjs",
+    "db:reset": "node -e \"require('fs').rmSync('data/db.json',{force:true})\""
   },
   "dependencies": {
     "next": "16.5.0",
