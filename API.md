@@ -69,6 +69,7 @@ Toujours `{ "erreur": "message lisible en français" }`, avec :
 | PATCH   | `/api/notifications/[id]`      | Tous (destinataire de la notification)   |
 | GET     | `/api/historique`              | ADMIN                                    |
 | POST    | `/api/taches/echeances`        | ADMIN                                    |
+| POST    | `/api/simuler/rappel-j7`       | ADMIN (démo jury)                        |
 
 ---
 
@@ -340,6 +341,40 @@ Réponse :
 ```json
 { "rappels": 0, "fermetures": 1, "anonymisations": 1 }
 ```
+
+### `POST /api/simuler/rappel-j7` (démo jury)
+
+**Rôles :** ADMIN. Déclenche **tout de suite** le rappel « fermeture dans 7 jours » pour une demande au statut `DEPART_PROGRAMME`, sans attendre la date et même si le rappel a déjà été envoyé. L'IT (tout le rôle) et le manager reçoivent une notification `RAPPEL_FERMETURE`.
+
+Corps facultatif. Sans `demandeId`, la route prend la demande en départ programmé dont la fermeture est la plus proche.
+
+```json
+{ "demandeId": "1b7c…" }
+```
+
+Réponse :
+
+```json
+{
+  "demandeId": "1b7c…",
+  "dateFermeture": "2026-12-08",
+  "dateRappelNormale": "2026-12-01",
+  "notifications": [
+    { "id": "n7", "destinataireId": null, "destinataireRole": "IT", "demandeId": "1b7c…", "type": "RAPPEL_FERMETURE", "message": "Rappel : fermeture du compte de Léa Fontaine le 2026-12-08", "creeLe": "2026-12-03T14:00:00.000Z", "lue": false },
+    { "id": "n8", "destinataireId": "u-manager", "destinataireRole": null, "demandeId": "1b7c…", "type": "RAPPEL_FERMETURE", "message": "Rappel : fermeture du compte de Léa Fontaine le 2026-12-08", "creeLe": "2026-12-03T14:00:00.000Z", "lue": false }
+  ]
+}
+```
+
+Erreurs : `404` si aucune demande en départ programmé, `409` si la demande donnée n'est pas au statut `DEPART_PROGRAMME`.
+
+**Scénario pour le jury :** se connecter en ADMIN → appeler cette route → basculer en IT ou en MANAGER (`u-manager`) → le rappel apparaît dans les notifications.
+
+---
+
+## Tester l'API
+
+Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (57 vérifications). Le test modifie `data/db.json` : `npm run db:reset` ensuite pour revenir à l'état de départ.
 
 ---
 

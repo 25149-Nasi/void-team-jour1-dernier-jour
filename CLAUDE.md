@@ -21,7 +21,11 @@ Next.js (App Router), **JavaScript** (pas de TypeScript).
 - `lib/auth.js` : `lireActeur(request)` (headers `x-role` / `x-user-id`), `exigerRole`
 - `lib/demandes.js` : `creerDemande`, `listerDemandes`, `obtenirDemande`, `changerStatut`, `traiterEcheances`
 - `lib/notifications.js`, `lib/utilisateurs.js`, `lib/erreurs.js` (`ErreurMetier`, `reponseErreur`)
-- `API.md` : contrat des routes pour le front.
+- `lib/api.js` : `routeApi(handler, { roles })` enveloppe chaque route (vérifie l'acteur, attend `params`, renvoie `{ erreur }` en cas d'erreur, relance les signaux internes de Next.js avec `unstable_rethrow`) et `lireCorps(request)`
+- `app/api/**/route.js` : routes fines qui appellent `lib/`. Toute nouvelle route passe par `routeApi`.
+- `API.md` : contrat des routes pour le front. À tenir à jour à chaque changement de route.
+- `npm run test:api` (serveur lancé) : teste toutes les routes via `scripts/tester-api.mjs`.
+- `cacheComponents` est activé : les routes GET restent dynamiques car elles lisent les headers. Ne jamais attraper une erreur dans une route sans `unstable_rethrow`.
 
 ## Données et Git
 
