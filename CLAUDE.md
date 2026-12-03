@@ -13,13 +13,15 @@ Référence du projet : docs/cahier-des-charges.md — toujours vérifier que le
 
 ## Stockage
 
-- Les données sont stockées dans le fichier **`data/db.json`**.
-- Tout accès passe par le module **`lib/db.js`** (lire / écrire). Aucun autre fichier ne lit ou n'écrit `data/db.json` directement.
+- Tout accès passe par le module **`lib/db.js`** (lire / écrire). Aucun autre fichier ne lit ou n'écrit les données directement.
+- **Vercel** (fichiers en lecture seule) : si `KV_REST_API_URL` / `KV_REST_API_TOKEN` ou `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` existent, toute la base est dans **Upstash Redis** (`@upstash/redis`), clé `flakt:db`. Une clé vide est initialisée avec `data/db.seed.json`. Un verrou Redis (`flakt:db:verrou`) sérialise les écritures entre instances.
+- **Local** : sinon, fichier **`data/db.json`**.
+- `POST /api/admin/reset` (ADMIN) remet les données de départ dans les deux modes (démo jury).
 
 ## Modules backend
 
 - `lib/constantes.js` : rôles, statuts, transitions, droits par statut, durées de conservation
-- `lib/db.js` : `lireDb`, `ecrireDb`, `modifierDb` (écritures une par une)
+- `lib/db.js` : `lireDb`, `ecrireDb`, `modifierDb` (écritures une par une), `reinitialiserDb`, `modeStockage`
 - `lib/auth.js` : `lireActeur(request)` (headers `x-role` / `x-user-id`), `exigerRole`
 - `lib/demandes.js` : `creerDemande`, `listerDemandes`, `obtenirDemande`, `verifierMateriel`, `changerStatut`, `listerBoitesMail`, `traiterEcheances`, `simulerRappelJ7`
 - `lib/guide.js` : `obtenirGuide`, `marquerEtapeGuide`

@@ -12,6 +12,7 @@
     "test:api": "node scripts/tester-api.mjs"
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

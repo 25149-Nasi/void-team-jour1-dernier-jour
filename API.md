@@ -16,9 +16,16 @@ Content-Type: application/json   (pour POST / PATCH)
 
 Le backend vérifie que l'utilisateur existe, qu'il est actif et que son rôle correspond à `x-role`.
 
-### Comptes de démo
+### Stockage des données
 
-Les données de départ sont dans `data/db.seed.json` (versionné). Les modifications faites en utilisant l'appli vont dans `data/db.json`, qui n'est pas versionné. Pour revenir à l'état de départ : `npm run db:reset`.
+| Où                     | Stockage                                                     | Revenir aux données de départ          |
+| ---------------------- | ------------------------------------------------------------ | -------------------------------------- |
+| **Vercel**             | Upstash Redis, clé `flakt:db`. Actif si `KV_REST_API_URL` / `KV_REST_API_TOKEN` ou `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` existent | `POST /api/admin/reset` (ADMIN)        |
+| **Local** (`npm run dev`) | Fichier `data/db.json`, non versionné                      | `npm run db:reset` ou `POST /api/admin/reset` |
+
+Dans les deux cas, les données de départ viennent de `data/db.seed.json` (versionné). Une clé Redis vide est remplie automatiquement avec ce fichier.
+
+### Comptes de démo
 
 | x-user-id    | x-role   | Personne                                                |
 | ------------ | -------- | ------------------------------------------------------- |
@@ -76,6 +83,7 @@ Toujours `{ "erreur": "message lisible en français" }`, avec :
 | GET     | `/api/historique`                | ADMIN                                    | EX-02    |
 | POST    | `/api/taches/echeances`          | ADMIN                                    | EX-04    |
 | POST    | `/api/simuler/rappel-j7`         | ADMIN (démo jury)                        | EX-04    |
+| POST    | `/api/admin/reset`               | ADMIN (démo jury)                        | —        |
 
 ---
 
@@ -506,11 +514,31 @@ Erreurs : `404` si aucune demande en départ programmé, `409` si la demande don
 
 **Scénario pour le jury :** se connecter en ADMIN → appeler cette route → basculer en IT ou en MANAGER (`u-manager`) → le rappel apparaît dans les notifications.
 
+### `POST /api/admin/reset` (démo jury)
+
+**Rôles :** ADMIN. Remet toutes les données de départ (`data/db.seed.json`) : comptes de démo, 5 demandes, historique et notifications d'origine. Tout ce qui a été créé ou modifié depuis est effacé. Fonctionne sur Vercel (Redis) comme en local (fichier). Pas de corps.
+
+Réponse :
+
+```json
+{ "message": "Données de départ restaurées", "stockage": "redis", "utilisateurs": 7, "demandes": 5 }
+```
+
+`stockage` indique où sont les données : `"redis"` sur Vercel, `"fichier"` en local. C'est utile pour vérifier que Redis est bien branché.
+
+**Avant le passage devant le jury**, sur le site déployé :
+
+```powershell
+Invoke-RestMethod https://<site>.vercel.app/api/admin/reset -Method Post -Headers @{ "x-role"="ADMIN"; "x-user-id"="u-admin" }
+```
+
 ---
 
 ## Tester l'API
 
-Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (97 vérifications). Le test modifie `data/db.json` : `npm run db:reset` ensuite pour revenir à l'état de départ.
+Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (102 vérifications). Le test commence et finit par `POST /api/admin/reset` : les données de départ sont restaurées à la fin.
+
+Pour tester le site déployé : `$env:BASE_URL="https://<site>.vercel.app"; npm run test:api`. Attention, cela réinitialise aussi les données du site.
 
 ---
 

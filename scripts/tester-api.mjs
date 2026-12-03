@@ -1,7 +1,8 @@
 // Teste toutes les routes de l'API contre un serveur lancé (npm run dev).
 // Usage : npm run db:reset, puis npm run dev, puis dans un autre terminal : npm run test:api
 // Adresse du serveur modifiable : BASE_URL=http://localhost:3001 npm run test:api
-// Attention : le test modifie data/db.json. Lancer ensuite `npm run db:reset` pour revenir à l'état de départ.
+// Le test commence et finit par POST /api/admin/reset : les données de départ sont restaurées à la fin.
+// Fonctionne aussi contre le site déployé : BASE_URL=https://mon-site.vercel.app npm run test:api
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 
@@ -65,6 +66,12 @@ function dansJours(n) {
 }
 
 console.log(`Test de l'API sur ${BASE}\n`);
+
+/* ---------- Réinitialisation (point de départ connu) ---------- */
+console.log("— Réinitialisation");
+await verifier("POST /api/admin/reset (RH) → 403", appel("POST", "/api/admin/reset", RH), 403);
+const reset = await verifier("POST /api/admin/reset (ADMIN) → données de départ", appel("POST", "/api/admin/reset", ADMIN), 200, (d) => d.demandes === 5 && d.utilisateurs === 7);
+console.log(`  (stockage utilisé par le serveur : ${reset?.stockage})`);
 
 /* ---------- Authentification par headers ---------- */
 console.log("— Headers");
@@ -277,6 +284,12 @@ await verifier(
     d.depart.etatBoiteMail === "FERMEE" && d.historique.at(-1).nouveauStatut === "FERME" && d.historique.at(-1).acteurId === "systeme",
 );
 await verifier("le manager est prévenu de la fermeture de la boîte mail", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "BOITE_MAIL_FERMEE" && n.demandeId === id));
+
+/* ---------- Retour à l'état de départ ---------- */
+console.log("— Retour à l'état de départ");
+await verifier("POST /api/admin/reset (ADMIN) → 200", appel("POST", "/api/admin/reset", ADMIN), 200, (d) => d.demandes === 5);
+await verifier("la demande de test a disparu", appel("GET", `/api/demandes/${id}`, ADMIN), 404);
+await verifier("Lucas (u-employe) est de nouveau actif", appel("GET", "/api/moi", EMPLOYE), 200, (d) => d.actif === true);
 
 console.log(`\n${reussis} réussis, ${echoues} échoués`);
 process.exit(echoues ? 1 : 0);
