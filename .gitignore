@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# base de données locale : modifiée pendant l'utilisation (l'état de départ est data/db.seed.json)
+/data/db.json
+/data/*.tmp
