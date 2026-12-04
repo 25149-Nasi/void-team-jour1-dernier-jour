@@ -29,6 +29,7 @@ Référence du projet : docs/cahier-des-charges.md — toujours vérifier que le
 - `lib/notifications.js`, `lib/utilisateurs.js`, `lib/erreurs.js` (`ErreurMetier`, `reponseErreur`)
 - `lib/api.js` : `routeApi(handler, { roles })` enveloppe chaque route (vérifie l'acteur, attend `params`, renvoie `{ erreur }` en cas d'erreur, relance les signaux internes de Next.js avec `unstable_rethrow`) et `lireCorps(request)`
 - `app/api/**/route.js` : routes fines qui appellent `lib/`. Toute nouvelle route passe par `routeApi`.
+- **Mode Démo (Membre 4)** : `lib/store.jsx` (`useDemo()`) lit et écrit via les routes `/api` (client `lib/clientApi.js`, repris du Membre 2). La traduction format écran ↔ format API est dans `lib/adaptateurApi.js`. Si l'API ne répond pas (réseau ou 5xx), bascule en données locales (`lib/demoData.js`) avec les mêmes règles de transition et l'indicateur « Mode démo hors ligne ». Les écrans utilisent le format de `lib/constants.js` (statuts minuscules ; `validee` = VALIDEE ou ACTIF, voir `statutApi`). Ne pas changer l'interface de `useDemo()`. `npm run test:adaptateur` (serveur lancé) teste l'adaptateur.
 - `API.md` : contrat des routes pour le front. À tenir à jour à chaque changement de route.
 - `npm run test:api` (serveur lancé) : teste toutes les routes via `scripts/tester-api.mjs`.
 - `cacheComponents` est activé : les routes GET restent dynamiques car elles lisent les headers. Ne jamais attraper une erreur dans une route sans `unstable_rethrow`.

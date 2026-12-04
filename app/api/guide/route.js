@@ -1,5 +1,5 @@
 // GET   /api/guide               — guide de prise en main et progression
-// PATCH /api/guide               — marquer une étape terminée : { "etapeId": "securite", "terminee": true }
+// PATCH /api/guide               — marquer une étape terminée : { "etapeId": "profil", "terminee": true }
 // EMPLOYE : son propre guide. Autres rôles (lecture) et ADMIN (écriture) : ajouter ?demandeId=…
 
 import { routeApi, lireCorps } from "@/lib/api";

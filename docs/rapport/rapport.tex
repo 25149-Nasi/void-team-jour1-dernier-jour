@@ -1,0 +1,690 @@
+% Rapport du défi FläktGroup -- Nuit de l'Info 2026 -- Équipe Void
+% Compilation : pdfLaTeX (Overleaf). Images à placer dans images/.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  urlcolor=blue!60!black,
+  pdftitle={Jour 1 -> Dernier jour : cycle de vie des collaborateurs},
+  pdfauthor={Equipe Void}
+}
+
+\definecolor{fondcode}{RGB}{245,245,245}
+\definecolor{acompleter}{RGB}{200,0,0}
+\newcommand{\acompleter}{\textcolor{acompleter}{\textbf{[À COMPLÉTER]}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fondcode},
+  frame=single,
+  rulecolor=\color{black!20},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {ç}{{\c{c}}}1
+           {ô}{{\^o}}1 {î}{{\^i}}1 {ù}{{\`u}}1 {É}{{\'E}}1 {ä}{{\"a}}1
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Page de garde
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{1.5cm}
+  {\Large Nuit de l'Info 2026\par}
+  \vspace{0.5cm}
+  {\large Défi FläktGroup : \og Jour 1 $\rightarrow$ Dernier jour \fg{}\par}
+  \vspace{1.5cm}
+  \rule{\linewidth}{0.5pt}\par
+  \vspace{0.4cm}
+  {\Huge\bfseries Gestion accessible du cycle de vie\\[0.2cm] d'un compte collaborateur\par}
+  \vspace{0.4cm}
+  \rule{\linewidth}{0.5pt}\par
+  \vspace{1cm}
+  {\large Thème : Ergonomie / Accessibilité\par}
+  \vspace{2cm}
+  {\LARGE\bfseries Équipe Void\par}
+  \vspace{1cm}
+  {\large Membres :\par}
+  \vspace{0.3cm}
+  \begin{tabular}{ll}
+    Membre 1 -- Backend et données & \acompleter \\
+    Membre 2 -- Écrans des parcours (RH, IT, Manager, Départ) & \acompleter \\
+    Membre 3 -- Accessibilité et guide de prise en main & \acompleter \\
+    Membre 4 -- Mode Démo & \acompleter \\
+  \end{tabular}
+  \vfill
+  {\large SupNum\par}
+  \vspace{0.3cm}
+  {\large Décembre 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Résumé}
+% ---------------------------------------------------------------------------
+
+FläktGroup est une entreprise internationale. Quand un employé arrive ou part,
+plusieurs personnes doivent agir (RH, IT, Manager), parfois dans des pays
+différents, et des étapes sont oubliées : matériel pas prêt, compte créé en
+retard, boîte mail non fermée après le départ.
+
+Notre application suit le compte d'un collaborateur du \textbf{Jour 1}
+(arrivée) au \textbf{Dernier jour} (départ et suppression des données selon le
+RGPD). Chaque acteur a sa responsabilité : le RH crée la demande, l'IT vérifie
+le matériel puis valide, refuse ou met en pause, le compte est activé avec un
+récapitulatif et un guide de prise en main, et le départ est programmé avec un
+rappel automatique sept jours avant la fermeture.
+
+Le cycle de vie repose sur huit statuts et des transitions verrouillées :
+aucune étape ne peut être sautée, et chaque changement est écrit dans un
+historique (qui, quand, ancien et nouveau statut, motif). Les textes destinés
+aux lecteurs d'écran (libellés de statut et annonces \code{aria-live}) sont
+produits directement par l'API.
+
+L'application est construite avec Next.js (App Router) en JavaScript. Les
+données sont stockées dans un fichier JSON en local et dans Upstash Redis une
+fois déployée sur Vercel.
+
+% ---------------------------------------------------------------------------
+\section{Le problème de FläktGroup}
+% ---------------------------------------------------------------------------
+
+Le cahier des charges (\code{docs/cahier-des-charges.md}) ne demande pas un
+simple formulaire \og Créer un compte \fg{}, mais un \textbf{système complet de
+gestion du cycle de vie d'un compte}. Quatre acteurs interviennent :
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\linewidth}{lY}
+    \toprule
+    \textbf{Acteur} & \textbf{Rôle} \\
+    \midrule
+    RH (demandeur) & Crée la demande d'accès pour le nouvel employé et suit l'avancement en direct. \\
+    IT / Administrateur & Vérifie le matériel ; accepte, refuse ou met en pause la demande ; gère la fermeture technique. \\
+    Manager (international) & Reçoit le récapitulatif à la création du compte, puis des rappels avant la fermeture lors d'un départ. \\
+    Nouvel employé & Reçoit ses accès et suit un guide de prise en main. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Les quatre acteurs du défi}
+\end{table}
+
+Les risques à éviter sont concrets : une demande bloquée faute de matériel et
+oubliée, un manager qui n'est pas prévenu, un compte qui reste ouvert après le
+départ, des données personnelles conservées sans limite de durée.
+
+% ---------------------------------------------------------------------------
+\section{Notre solution}
+% ---------------------------------------------------------------------------
+
+\subsection{Le parcours}
+
+\begin{enumerate}
+  \item \textbf{Création} : le RH remplit le formulaire (nom, prénom, email,
+        poste, pays, manager, date d'arrivée, besoin matériel). La demande part
+        au statut \textbf{Envoyée}. L'IT et le manager sont notifiés.
+  \item \textbf{Prise en charge} : l'IT passe la demande \textbf{En cours} et
+        vérifie chaque article (\code{DISPONIBLE} ou \code{INDISPONIBLE}).
+  \item \textbf{Pause} : s'il manque du matériel, l'IT met la demande
+        \textbf{En pause} avec un motif obligatoire. Avec le motif
+        \code{MATERIEL\_INDISPONIBLE}, une demande d'investissement est
+        envoyée aux administrateurs. Quand le matériel arrive, la demande
+        reprend.
+  \item \textbf{Décision} : l'IT \textbf{valide} (seulement si tout le
+        matériel est disponible) ou \textbf{refuse} (motif obligatoire).
+  \item \textbf{Activation} : le compte employé est créé (identifiant
+        \code{prenom.nom}) et la demande passe \textbf{Compte actif}. Un
+        récapitulatif (identifiant, accès accordés, matériel remis, prochaines
+        étapes) est envoyé au manager, aux RH et à l'employé, qui dispose d'un
+        guide de prise en main en cinq étapes.
+  \item \textbf{Départ} : le RH ou le manager programme la date de fermeture,
+        la durée de conservation des données et le suivi de la boîte mail. Sept
+        jours avant, un rappel automatique part à l'IT et au manager.
+  \item \textbf{Fermeture} : à la date prévue, le compte est désactivé et la
+        boîte mail passe en suivi (par le manager ou par une redirection). À la
+        fin du suivi, elle est fermée.
+  \item \textbf{RGPD} : à la fin de la durée de conservation (30 ou 90 jours),
+        le nom, l'email et l'identifiant sont remplacés par
+        \og Utilisateur supprimé \fg{}. Seul l'historique des statuts est
+        conservé.
+\end{enumerate}
+
+\subsection{Statuts et transitions}
+
+Les statuts et transitions sont définis dans \code{lib/constantes.js}
+(\code{STATUTS}, \code{TRANSITIONS}, \code{ROLES\_PAR\_STATUT\_CIBLE}). Toute
+transition absente du tableau ci-dessous est refusée par l'API (code 409).
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{llY}
+    \toprule
+    \textbf{De} & \textbf{Vers} & \textbf{Rôles et conditions} \\
+    \midrule
+    -- (création) & \code{ENVOYEE} & RH, ADMIN \\
+    \code{ENVOYEE} & \code{EN\_COURS} & IT, ADMIN \\
+    \code{EN\_COURS} & \code{EN\_PAUSE} & IT, ADMIN ; motif obligatoire. Si \code{MATERIEL\_INDISPONIBLE} : au moins un article vérifié indisponible, \code{demandeInvestissement} \\
+    \code{EN\_PAUSE} & \code{EN\_COURS} & IT, ADMIN (reprise) \\
+    \code{EN\_COURS} & \code{VALIDEE} & IT, ADMIN ; tout le matériel doit être \code{DISPONIBLE} \\
+    \code{EN\_COURS} & \code{REFUSEE} & IT, ADMIN ; motif obligatoire \\
+    \code{VALIDEE} & \code{ACTIF} & IT, ADMIN ; crée le compte, le récapitulatif et le guide \\
+    \code{ACTIF} & \code{DEPART\_PROGRAMME} & RH, MANAGER (de son équipe), ADMIN ; date de fermeture obligatoire \\
+    \code{DEPART\_PROGRAMME} & \code{FERME} & IT, ADMIN, ou automatiquement à la date prévue \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Transitions autorisées}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Statut} & \textbf{Libellé affiché} \\
+    \midrule
+    \code{ENVOYEE} & Envoyée \\
+    \code{EN\_COURS} & En cours \\
+    \code{EN\_PAUSE} & En pause \\
+    \code{VALIDEE} & Validée \\
+    \code{REFUSEE} & Refusée \\
+    \code{ACTIF} & Compte actif \\
+    \code{DEPART\_PROGRAMME} & Départ programmé \\
+    \code{FERME} & Compte fermé \\
+    \bottomrule
+  \end{tabular}
+  \caption{Les huit statuts et leurs libellés (\code{lib/presentation.js})}
+\end{table}
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/statuts.png}
+%   \caption{Diagramme des statuts et transitions}
+% \end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Couverture des exigences EX-01 à EX-06}
+% ---------------------------------------------------------------------------
+
+La colonne \og Backend \fg{} indique ce qui est vérifiable dans le code de la
+branche \code{membre1-backend}. Les écrans des parcours (Membre 2) sont sur la
+branche \code{membre2-frontend-workflows}, qui n'est pas encore fusionnée dans
+\code{main} au moment de la rédaction.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{lYcc}
+    \toprule
+    \textbf{Exigence} & \textbf{Ce qui la couvre} & \textbf{Backend} & \textbf{Écrans} \\
+    \midrule
+    EX-01 Arrivée & \code{POST /api/demandes} (formulaire RH avec pays et besoin matériel), \code{PATCH /api/demandes/[id]/materiel}, pause avec motif et demande d'investissement, reprise, validation, refus & \checkmark & \acompleter \\
+    EX-02 Suivi & \code{GET /api/demandes} et \code{GET /api/demandes/[id]} avec l'historique complet ; notification \code{CHANGEMENT\_STATUT} à chaque étape & \checkmark & \acompleter \\
+    EX-03 Activation & Objet \code{recapitulatif} notifié au manager, aux RH et à l'employé ; guide en cinq étapes (\code{GET}/\code{PATCH /api/guide}) & \checkmark & \acompleter \\
+    EX-04 Départ et RGPD & Date de fermeture, conservation \code{STANDARD} (30 j) ou \code{LONGUE} (90 j), suivi de la boîte mail, rappel J-7, fermeture et anonymisation automatiques (\code{POST /api/taches/echeances}) & \checkmark & \acompleter \\
+    EX-05 Accessibilité & Libellés et annonces \code{aria-live} produits par l'API ; lien d'évitement, \code{aria-pressed}, focus visible dans le panneau de démo & \checkmark & \acompleter \\
+    EX-06 Justification & Section \og Nos choix de conception \fg{} du \code{README.md} ; section~\ref{sec:choix} de ce rapport & -- & \checkmark \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Couverture du cahier des charges}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Accessibilité}
+% ---------------------------------------------------------------------------
+
+L'accessibilité est le thème du défi. Voici ce qui est en place dans le code.
+
+\subsection{Côté API : des textes prêts pour les lecteurs d'écran}
+
+Le module \code{lib/presentation.js} ajoute à chaque réponse des textes
+calculés à la volée et \textbf{jamais stockés}, donc toujours en accord avec
+le vrai statut :
+
+\begin{itemize}
+  \item \code{libelleStatut} sur chaque demande (\og En pause \fg{},
+        \og Compte actif \fg{}\ldots) ;
+  \item \code{annonce}, une phrase complète destinée à une zone
+        \code{aria-live}, par exemple : \og La demande de Nicolas Garcia est en
+        pause : matériel indisponible, une demande d'achat est lancée. \fg{} ;
+  \item \code{libelleAncienStatut} et \code{libelleNouveauStatut} dans
+        l'historique ;
+  \item pour le guide : \og Étape 2 sur 5 : Accéder à son profil \fg{} et
+        une annonce de progression (\og 3 étapes terminées sur 5 \fg{}).
+\end{itemize}
+
+L'annonce s'adapte à la personne qui lit : l'employé lit \og Votre
+compte\ldots{} \fg{}, le RH qui a créé la demande lit \og Votre
+demande\ldots{} \fg{}, les autres lisent \og La demande de Léa
+Fontaine\ldots{} \fg{}. Les dates sont écrites en toutes lettres
+(\og 8 décembre 2026 \fg{}) pour être bien prononcées par les lecteurs d'écran.
+
+\subsection{Côté interface}
+
+Dans \code{app/layout.js} et \code{components/DemoPanel.jsx} :
+
+\begin{itemize}
+  \item langue de la page déclarée (\code{lang="fr"}) ;
+  \item lien d'évitement \og Aller au contenu principal \fg{}, visible au
+        focus, vers la balise \code{<main id="contenu">} ;
+  \item boutons natifs \code{<button>}, regroupés avec \code{role="group"} et
+        \code{aria-label} ; l'état des boutons de choix (rôle, langue) est donné
+        par \code{aria-pressed} ;
+  \item contour de focus épais et contrasté (\code{focus-visible:outline-4},
+        couleur ambre) ;
+  \item zone \code{<p aria-live="polite" role="status">} qui annonce les
+        changements ;
+  \item interface en deux langues, français et anglais.
+\end{itemize}
+
+Recommandation donnée aux écrans : afficher \code{libelleStatut} avec une
+icône, jamais la couleur seule.
+
+\subsection{À vérifier sur la version finale}
+
+\begin{itemize}
+  \item Navigation 100\,\% clavier (Tab, Entrée, Échap) sur tous les écrans :
+        \acompleter
+  \item Mesure des contrastes (Lighthouse, Axe DevTools) et scores obtenus :
+        \acompleter
+  \item Test avec un lecteur d'écran (NVDA, VoiceOver\ldots) : \acompleter
+\end{itemize}
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/lighthouse.png}
+%   \caption{Rapport Lighthouse (accessibilité)}
+% \end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Choix de conception}
+\label{sec:choix}
+% ---------------------------------------------------------------------------
+
+\paragraph{Un parcours plutôt qu'un formulaire.} Le problème de FläktGroup, ce
+sont les étapes oubliées entre plusieurs équipes. Chaque acteur a donc un rôle
+précis, et l'API vérifie à chaque action que le rôle est autorisé pour la
+transition demandée.
+
+\paragraph{Pourquoi ces statuts.} Les statuts \og Envoyée, En cours, En pause,
+Validée, Refusée \fg{} reprennent ceux du cahier des charges (EX-02). Nous avons
+ajouté \og Compte actif \fg{} pour séparer la décision de l'IT de la création
+effective du compte, puis \og Départ programmé \fg{} et \og Compte fermé \fg{}
+pour couvrir le départ (EX-04). Les transitions sont fermées : impossible, par
+exemple, de valider une demande qui n'a jamais été prise en charge.
+
+\paragraph{Une pause qui ne perd rien.} La pause exige un motif. Avec le motif
+\og matériel indisponible \fg{}, les articles manquants sont recopiés dans la
+demande et une demande d'investissement est envoyée aux administrateurs. La
+validation reste impossible tant que tout le matériel n'est pas disponible.
+
+\paragraph{Un historique complet.} Chaque changement de statut est écrit avec
+l'acteur, la date, l'ancien et le nouveau statut et le motif. L'historique est
+conservé même après l'anonymisation.
+
+\paragraph{Les rappels et le RGPD.} Les échéances (rappel J-7, fermeture, fin
+du suivi de la boîte mail, anonymisation) sont traitées par
+\code{traiterEcheances}, appelée par \code{POST /api/taches/echeances} et
+automatiquement à chaque lecture des demandes, des notifications et des boîtes
+mail. Il n'y a donc pas de tâche planifiée à configurer. La durée de suivi de
+la boîte mail ne peut pas dépasser la durée de conservation.
+
+\paragraph{L'accessibilité dans l'API.} Les annonces sont écrites une seule
+fois côté serveur, ce qui garantit les mêmes phrases sur tous les écrans.
+
+\paragraph{Un Mode Démo pour le jury.} Le panneau de démo permet de changer de
+rôle en un clic, de déclencher le rappel J-7 tout de suite et de réinitialiser
+les données. Si l'API ne répond pas, il bascule sur des données locales
+(\code{lib/demoData.js}) avec les mêmes règles de transition et affiche
+\og Mode démo hors ligne \fg{}.
+
+% ---------------------------------------------------------------------------
+\section{Architecture et base de données}
+% ---------------------------------------------------------------------------
+
+\subsection{Technologies}
+
+\begin{itemize}
+  \item Next.js 16.5 (App Router), React 19.3, en JavaScript ;
+  \item Tailwind CSS 4.3 ;
+  \item \code{@upstash/redis} pour le stockage en ligne ;
+  \item hébergement sur Vercel.
+\end{itemize}
+
+\subsection{Organisation du code}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{lY}
+    \toprule
+    \textbf{Fichier} & \textbf{Rôle} \\
+    \midrule
+    \code{lib/constantes.js} & Rôles, statuts, transitions, droits par statut, durées de conservation, étapes du guide \\
+    \code{lib/db.js} & Seul module qui lit et écrit les données (\code{lireDb}, \code{ecrireDb}, \code{modifierDb}, \code{reinitialiserDb}) \\
+    \code{lib/auth.js} & Identification de l'acteur par les en-têtes \code{x-role} et \code{x-user-id} \\
+    \code{lib/demandes.js} & Règles métier : création, vérification du matériel, changements de statut, échéances, rappel J-7 \\
+    \code{lib/guide.js} & Guide de prise en main \\
+    \code{lib/presentation.js} & Libellés et annonces d'accessibilité \\
+    \code{lib/notifications.js} & Création et lecture des notifications \\
+    \code{lib/api.js} & Enveloppe commune des routes (\code{routeApi}) : contrôle de l'acteur et format d'erreur \\
+    \code{app/api/**/route.js} & Routes fines qui appellent \code{lib/} \\
+    \code{lib/store.jsx}, \code{lib/adaptateurApi.js} & Mode Démo : état partagé des écrans, branché sur l'API \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Modules principaux}
+\end{table}
+
+\subsection{Routes de l'API}
+
+Toutes les routes sont décrites en détail dans \code{API.md}. Il n'y a pas de
+vraie connexion : chaque requête envoie les en-têtes \code{x-role} et
+\code{x-user-id}, et le backend vérifie que l'utilisateur existe, est actif et
+a bien ce rôle.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{llYl}
+    \toprule
+    \textbf{Méthode} & \textbf{Route} & \textbf{Rôles} & \textbf{Exigence} \\
+    \midrule
+    GET & \code{/api/moi} & Tous & -- \\
+    GET & \code{/api/utilisateurs} & RH, IT, ADMIN & EX-01 \\
+    GET & \code{/api/demandes} & Tous (filtré selon le rôle) & EX-02 \\
+    POST & \code{/api/demandes} & RH, ADMIN & EX-01 \\
+    GET & \code{/api/demandes/[id]} & Tous (si visible) & EX-02 \\
+    PATCH & \code{/api/demandes/[id]/materiel} & IT, ADMIN & EX-01 \\
+    POST & \code{/api/demandes/[id]/statut} & Selon la transition & EX-01 à 04 \\
+    GET & \code{/api/guide} & EMPLOYE ; autres avec \code{demandeId} & EX-03 \\
+    PATCH & \code{/api/guide} & EMPLOYE ; ADMIN avec \code{demandeId} & EX-03 \\
+    GET & \code{/api/boites-mail} & IT, MANAGER (équipe), ADMIN & EX-04 \\
+    GET & \code{/api/notifications} & Tous & EX-03/04 \\
+    PATCH & \code{/api/notifications/[id]} & Destinataire & -- \\
+    GET & \code{/api/historique} & ADMIN & EX-02 \\
+    POST & \code{/api/taches/echeances} & ADMIN & EX-04 \\
+    POST & \code{/api/simuler/rappel-j7} & ADMIN (démo) & EX-04 \\
+    POST & \code{/api/admin/reset} & ADMIN (démo) & -- \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Routes de l'API}
+\end{table}
+
+Les erreurs ont toujours la forme \code{\{ "erreur": "message en français" \}}
+avec les codes 400 (donnée invalide), 401 (acteur inconnu), 403 (rôle non
+autorisé), 404 (introuvable ou non visible) et 409 (action impossible dans
+l'état actuel).
+
+\subsection{Modèle de données}
+
+La base est un seul objet JSON avec quatre collections :
+
+\begin{itemize}
+  \item \code{utilisateurs} : \code{id}, \code{nom}, \code{prenom},
+        \code{email}, \code{identifiant}, \code{role}, \code{managerId},
+        \code{actif} ;
+  \item \code{demandes} : \code{collaborateur} (nom, prénom, email, poste,
+        service, pays), \code{besoinMateriel} (articles avec leur
+        disponibilité), \code{demandeurId}, \code{managerId},
+        \code{dateArrivee}, \code{statut}, \code{pause}, \code{motifRefus},
+        \code{recapitulatif}, \code{guide}, \code{depart}, \code{anonymise} ;
+  \item \code{historique} : \code{demandeId}, \code{acteurId}, \code{date},
+        \code{ancienStatut}, \code{nouveauStatut}, \code{motif},
+        \code{demandeInvestissement}, \code{articlesIndisponibles} ;
+  \item \code{notifications} : destinataire (personne ou rôle entier),
+        \code{type}, \code{message}, date, état lu.
+\end{itemize}
+
+Exemple simplifié de l'objet \code{depart} (EX-04) :
+
+\begin{lstlisting}
+"depart": {
+  "dateFermeture": "2026-12-08",
+  "conservation": "LONGUE",
+  "dureeConservationJours": 90,
+  "dateSuppressionPrevue": "2027-03-08",
+  "rappelEnvoye": false,
+  "suiviPar": { "type": "MANAGER", "utilisateurId": "u-manager" },
+  "dureeSuiviBoiteMail": 60,
+  "suiviBoiteMailJusquau": "2027-02-06",
+  "etatBoiteMail": "ACTIVE"
+}
+\end{lstlisting}
+
+L'état de départ versionné est \code{data/db.seed.json} : 7 utilisateurs,
+5 demandes (une par grande étape du cycle), 16 entrées d'historique et
+35 notifications.
+
+\subsection{Stockage : JSON en local, Upstash Redis en ligne}
+
+Tout accès aux données passe par \code{lib/db.js}, qui choisit le stockage :
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{lYY}
+    \toprule
+    & \textbf{Local} (\code{npm run dev}) & \textbf{En ligne} (Vercel) \\
+    \midrule
+    Stockage & Fichier \code{data/db.json}, ignoré par Git & Upstash Redis, clé \code{flakt:db} \\
+    Activation & Par défaut & Si les variables d'environnement Upstash (ou Vercel KV) sont présentes \\
+    Données de départ & \code{data/db.seed.json} tant que \code{db.json} n'existe pas & Clé vide remplie avec \code{data/db.seed.json} \\
+    Écritures concurrentes & Écritures mises en file, une par une & Verrou Redis \code{flakt:db:verrou} entre les instances \\
+    Réinitialisation & \code{npm run db:reset} ou \code{POST /api/admin/reset} & \code{POST /api/admin/reset} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Les deux modes de stockage}
+\end{table}
+
+Vercel n'autorise pas l'écriture de fichiers, d'où l'utilisation de Redis en
+ligne. Aucune clé d'accès n'est écrite dans le code : elles sont fournies par
+les variables d'environnement de Vercel.
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/architecture.png}
+%   \caption{Architecture de l'application}
+% \end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Comment tester}
+% ---------------------------------------------------------------------------
+
+\subsection{Lien du site}
+
+Site déployé : \acompleter
+
+En local :
+
+\begin{lstlisting}
+npm install
+npm run dev
+# puis ouvrir http://localhost:3000
+\end{lstlisting}
+
+\subsection{Comptes de test}
+
+Il n'y a pas de mot de passe : le rôle se choisit dans le panneau de démo, ou
+par les en-têtes \code{x-role} et \code{x-user-id} pour l'API.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Rôle} & \textbf{Nom} & \textbf{x-user-id} \\
+    \midrule
+    RH & Sophie Martin & \code{u-rh} \\
+    IT & Karim Benali & \code{u-it} \\
+    MANAGER & Julie Durand & \code{u-manager} \\
+    MANAGER & Thomas Leroy & \code{u-manager2} \\
+    ADMIN & Alex Admin & \code{u-admin} \\
+    EMPLOYE & Lucas Petit & \code{u-employe} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comptes de démonstration (\code{data/db.seed.json})}
+\end{table}
+
+Demandes de départ : Emma Moreau, Suède (Envoyée) ; Nicolas Garcia, France (En
+pause, ordinateur indisponible, demande d'achat) ; Chloé Roux, Allemagne
+(Refusée) ; Léa Fontaine, France (Départ programmé, conservation longue) ;
+Lucas Petit, Maroc (Compte actif, guide commencé).
+
+\subsection{Scénario en 5 minutes}
+
+\begin{enumerate}
+  \item \textbf{RH} (\code{u-rh}) : créer une demande avec un pays, un manager
+        et du matériel. Elle apparaît \og Envoyée \fg{}.
+  \item \textbf{IT} (\code{u-it}) : prendre en charge la demande, marquer un
+        article indisponible, puis mettre en pause avec le motif
+        \og matériel indisponible \fg{}. L'annonce indique qu'une demande
+        d'achat est lancée.
+  \item \textbf{IT} : marquer l'article disponible, reprendre, valider, puis
+        activer le compte. Le récapitulatif est créé.
+  \item \textbf{Manager} (\code{u-manager}) : voir le récapitulatif dans les
+        notifications, puis programmer le départ de Léa Fontaine ou du nouvel
+        employé (date, conservation, suivi de la boîte mail).
+  \item \textbf{Admin} (\code{u-admin}) : déclencher le rappel J-7, puis
+        revenir en IT ou en Manager : le rappel apparaît dans les
+        notifications.
+\end{enumerate}
+
+Captures d'écran du scénario : \acompleter
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/formulaire-rh.png}
+%   \caption{Formulaire RH}
+% \end{figure}
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/pause-it.png}
+%   \caption{Mise en pause par l'IT}
+% \end{figure}
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=0.9\linewidth]{images/recapitulatif.png}
+%   \caption{Récapitulatif d'activation}
+% \end{figure}
+
+Le même scénario peut être joué directement sur l'API, par exemple en
+PowerShell :
+
+\begin{lstlisting}
+$h = @{ "x-role"="ADMIN"; "x-user-id"="u-admin" }
+Invoke-RestMethod http://localhost:3000/api/simuler/rappel-j7 -Method Post -Headers $h
+\end{lstlisting}
+
+\subsection{Tests automatiques}
+
+Avec le serveur lancé, \code{npm run test:api} exécute
+\code{scripts/tester-api.mjs}, qui teste toutes les routes (111 vérifications
+selon \code{API.md}). \code{npm run test:adaptateur} teste la traduction entre
+le format des écrans et celui de l'API.
+
+\subsection{Réinitialisation}
+
+\begin{itemize}
+  \item Depuis le panneau de démo : bouton de réinitialisation.
+  \item Par l'API, en ADMIN : \code{POST /api/admin/reset}. La réponse indique
+        le stockage utilisé (\code{"redis"} ou \code{"fichier"}).
+  \item En local : \code{npm run db:reset} (supprime \code{data/db.json}).
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Limites et améliorations}
+% ---------------------------------------------------------------------------
+
+\begin{itemize}
+  \item \textbf{Pas de vraie authentification} : le rôle est donné par des
+        en-têtes, ce qui suffit pour la démonstration mais pas pour la
+        production. Amélioration : connexion par l'annuaire de l'entreprise
+        (SSO).
+  \item \textbf{Pas de vrais emails} : les notifications restent dans
+        l'application. Amélioration : envoi par email ou par Teams.
+  \item \textbf{Échéances déclenchées à la lecture} : rappels et fermetures
+        sont traités lors des appels à l'API, pas par une tâche planifiée.
+        Amélioration : une tâche quotidienne (cron Vercel).
+  \item \textbf{Base en un seul document} : toute la base est un seul objet
+        JSON, avec un verrou pour les écritures. Cela suffit pour la démo ;
+        une vraie base de données serait nécessaire à plus grande échelle.
+  \item \textbf{Écrans non fusionnés} : les écrans des parcours sont sur une
+        branche séparée au moment de la rédaction. \acompleter
+  \item \textbf{README à mettre à jour} : il indique encore un stockage dans le
+        navigateur (localStorage), alors que le Mode Démo passe maintenant par
+        l'API, avec un secours local seulement si elle ne répond pas.
+  \item Autres limites constatées pendant les tests : \acompleter
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Équipe et méthode}
+% ---------------------------------------------------------------------------
+
+\subsection{Répartition}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\linewidth}{llY}
+    \toprule
+    \textbf{Membre} & \textbf{Nom} & \textbf{Périmètre} \\
+    \midrule
+    Membre 1 & \acompleter & Backend et données : \code{lib/}, \code{data/}, \code{app/api/} \\
+    Membre 2 & \acompleter & Écrans des parcours RH, IT, Manager et Départ \\
+    Membre 3 & \acompleter & Accessibilité et page du guide de prise en main \\
+    Membre 4 & \acompleter & Mode Démo, données de démo, interface FR / EN \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Répartition du travail}
+\end{table}
+
+\subsection{Branches Git et pull requests}
+
+Chaque membre travaille sur sa propre branche :
+
+\begin{itemize}
+  \item \code{membre1-backend} : backend et données ;
+  \item \code{membre2-frontend-workflows} : écrans des parcours ;
+  \item \code{membre3-accessibilite} : accessibilité ;
+  \item \code{feat/demo-integration} : Mode Démo.
+\end{itemize}
+
+Le travail est intégré dans \code{main} par des pull requests sur GitHub
+(trois fusionnées au moment de la rédaction : deux pour le Mode Démo, une pour
+le backend). Le contrat \code{API.md} sert de point de rencontre entre le
+backend et les écrans, et \code{docs/modifs-equipe.md} liste les adaptations
+demandées aux autres membres quand l'API change.
+
+\subsection{Utilisation de Claude Code}
+
+Nous avons utilisé Claude Code, l'assistant de programmation d'Anthropic. Le
+fichier \code{CLAUDE.md} à la racine du dépôt lui donne les règles du projet :
+périmètre de chaque membre, passage obligatoire par \code{lib/db.js}, liste des
+statuts et transitions, règles métier, code et commentaires en français. Il
+doit aussi vérifier que chaque travail respecte EX-01 à EX-06.
+
+Ce que nous lui avons confié : \acompleter
+
+Ce que nous avons vérifié nous-mêmes : \acompleter
+
+\end{document}

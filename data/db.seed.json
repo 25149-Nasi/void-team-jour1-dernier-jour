@@ -431,8 +431,8 @@
       },
       "guide": {
         "etapesTerminees": {
-          "premiere-connexion": "2026-12-03T21:55:18.826Z",
-          "securite": "2026-12-03T21:55:18.826Z"
+          "dashboard": "2026-12-03T21:55:18.826Z",
+          "profil": "2026-12-03T21:55:18.826Z"
         },
         "termineLe": null,
         "managerPrevenu": false
