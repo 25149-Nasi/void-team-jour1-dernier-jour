@@ -3567,3 +3567,21 @@ ol {
   flex: none;
   margin-top: 3px;
 }
+
+/* Menu « Manager de démo affiché » : libellé, liste et aide empilés, liste sur toute
+   la largeur de la colonne (le nom complet n'est plus coupé). */
+.flow .frame-manager .lede .ctl {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.flow .frame-manager .lede .ctl select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  text-overflow: ellipsis;
+}
+.flow .frame-manager .lede .ctl .hint {
+  margin: 0;
+  color: var(--on-night-2);
+}
