@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { addDays, diffDays, formatDate, todayISO } from "../_lib/dates";
 import { utcOffset } from "../_lib/time";
 
@@ -59,6 +59,7 @@ async function fetchForecast(site, date, signal) {
  * Rendue avec key={site+date} par le parent : l'état repart de zéro à chaque changement.
  */
 export default function WelcomeWeather({ site, date }) {
+  const titreId = useId();
   const daysAhead = diffDays(todayISO(), date);
   const inRange = daysAhead >= 0 && daysAhead <= FORECAST_DAYS;
   const [state, setState] = useState(() => {
@@ -87,10 +88,10 @@ export default function WelcomeWeather({ site, date }) {
   if (daysAhead < 0) return null;
 
   return (
-    <section className="weather" aria-labelledby="weather-title" aria-busy={state.status === "loading"}>
-      <h2 id="weather-title" className="lede-label">
-        Le jour J à {site.city}
-      </h2>
+    <section className="weather" aria-labelledby={titreId} aria-busy={state.status === "loading"}>
+      <h3 id={titreId} className="sub-title">
+        Météo du premier jour à {site.city}
+      </h3>
       <p className="weather-meta mono">
         {formatDate(date)} · arrivée 9:00 heure locale ({utcOffset(site.tz)})
       </p>

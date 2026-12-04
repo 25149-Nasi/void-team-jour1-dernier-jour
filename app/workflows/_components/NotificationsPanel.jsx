@@ -3,19 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { agir } from "../_lib/store";
+import { LIBELLES_NOTIFICATION } from "../_lib/contrat";
 import { formatDateTime } from "../_lib/dates";
 import { useAnnounce } from "./Announcer";
 import Icon from "./Icon";
 
-const TYPES = {
-  NOUVELLE_DEMANDE: "Nouvelle demande",
-  CHANGEMENT_STATUT: "Changement de statut",
-  DEMANDE_INVESTISSEMENT: "Demande d’investissement",
-  RECAPITULATIF: "Récapitulatif",
-  RAPPEL_FERMETURE: "Rappel de fermeture",
-};
-
-/** Cloche + panneau des notifications de l'acteur courant (GET / PATCH /api/notifications). */
+/** Bouton + panneau des notifications du rôle actif (GET / PATCH /api/notifications). Échap ferme. */
 export default function NotificationsPanel({ acteur, notifications }) {
   const [ouvert, setOuvert] = useState(false);
   const [filtre, setFiltre] = useState("unread");
@@ -25,11 +18,11 @@ export default function NotificationsPanel({ acteur, notifications }) {
   const pathname = usePathname();
   const announce = useAnnounce();
 
-  const nonLues = notifications.filter((n) => !n.lue);
+  const toutes = notifications ?? [];
+  const nonLues = toutes.filter((n) => !n.lue);
   const rappel = nonLues.some((n) => n.type === "RAPPEL_FERMETURE");
-  const liste = filtre === "unread" ? nonLues : notifications;
+  const liste = filtre === "unread" ? nonLues : toutes;
 
-  // Fermeture : changement de page, Échap, clic à l'extérieur.
   const [cheminOuvert, setCheminOuvert] = useState(pathname);
   if (ouvert && cheminOuvert !== pathname) {
     setOuvert(false);
@@ -65,46 +58,51 @@ export default function NotificationsPanel({ acteur, notifications }) {
 
   async function toutMarquer() {
     try {
+      const n = nonLues.length;
       await agir(async (api) => {
-        for (const n of nonLues) await api.marquerNotificationLue(acteur, n.id);
+        for (const x of nonLues) await api.marquerNotificationLue(acteur, x.id);
       });
-      announce(`${nonLues.length} notification(s) marquée(s) comme lue(s).`, "info");
+      announce(`${n} notification${n > 1 ? "s" : ""} marquée${n > 1 ? "s" : ""} comme lue${n > 1 ? "s" : ""}.`, "info");
     } catch (e) {
       announce(e.message, "warn");
     }
   }
+
+  const libelle =
+    notifications === null
+      ? "Notifications : chargement"
+      : `Notifications : ${nonLues.length} non lue${nonLues.length > 1 ? "s" : ""}${rappel ? ", dont un rappel de fermeture" : ""}`;
 
   return (
     <div className="notif" ref={racine}>
       <button
         ref={bouton}
         type="button"
-        className={`icon-btn ${rappel ? "is-block" : nonLues.length ? "has-unread" : ""}`}
+        className={`notif-btn ${rappel ? "is-block" : ""}`}
         aria-expanded={ouvert}
         aria-controls={panneauId}
-        aria-label={`Notifications : ${nonLues.length} non lue${nonLues.length > 1 ? "s" : ""}${rappel ? ", dont un rappel de fermeture" : ""}`}
+        aria-label={libelle}
         onClick={() => {
           setCheminOuvert(pathname);
           setOuvert((o) => !o);
         }}
       >
         <Icon name="bell" size={18} />
-        {nonLues.length > 0 && (
-          <span className="icon-btn-count" aria-hidden="true">
-            {nonLues.length}
-          </span>
-        )}
+        <span aria-hidden="true">Notifications</span>
+        <span className="notif-count" aria-hidden="true">
+          {notifications === null ? "…" : nonLues.length}
+        </span>
       </button>
 
-      <section id={panneauId} className="notif-panel" hidden={!ouvert} aria-label="Notifications">
+      <section id={panneauId} className="notif-panel" hidden={!ouvert} aria-label="Notifications du rôle actif">
         <header className="notif-head">
           <h2>Notifications</h2>
-          <div className="segmented notif-filter" role="group" aria-label="Filtrer les notifications">
+          <div className="segmented" role="group" aria-label="Filtrer les notifications">
             <button type="button" aria-pressed={filtre === "unread"} onClick={() => setFiltre("unread")}>
-              Non lues <span className="seg-count">{nonLues.length}</span>
+              Non lues ({nonLues.length})
             </button>
             <button type="button" aria-pressed={filtre === "all"} onClick={() => setFiltre("all")}>
-              Toutes <span className="seg-count">{notifications.length}</span>
+              Toutes ({toutes.length})
             </button>
           </div>
         </header>
@@ -115,8 +113,9 @@ export default function NotificationsPanel({ acteur, notifications }) {
             {liste.slice(0, 30).map((n) => (
               <li key={n.id} className={`notif-item ${n.lue ? "" : "is-unread"} ${n.type === "RAPPEL_FERMETURE" ? "is-block" : ""}`}>
                 <p className="notif-type">
-                  {TYPES[n.type] ?? n.type}
-                  {!n.lue && <span className="sr-only"> (non lue)</span>}
+                  {n.type === "RAPPEL_FERMETURE" && <Icon name="alert" size={14} />}
+                  <b>{LIBELLES_NOTIFICATION[n.type] ?? n.type}</b>
+                  <span>{n.lue ? "lue" : "non lue"}</span>
                   <time dateTime={n.creeLe}>{formatDateTime(n.creeLe)}</time>
                 </p>
                 <p className="notif-msg">{n.message}</p>
@@ -130,7 +129,7 @@ export default function NotificationsPanel({ acteur, notifications }) {
           </ul>
         )}
         {nonLues.length > 1 && (
-          <button type="button" className="btn btn-sm btn-on-dark-ghost notif-all" onClick={toutMarquer}>
+          <button type="button" className="btn btn-sm btn-ghost notif-all" onClick={toutMarquer}>
             Tout marquer comme lu
           </button>
         )}

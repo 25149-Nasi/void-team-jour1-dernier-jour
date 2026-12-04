@@ -1,8 +1,7 @@
 /*
  * Annotations front, absentes du contrat d'API (API.md) :
- *   - site       : site d'arrivée (carte des sites, fuseau, météo d'accueil)
- *   - delegation : adresse de délégation e-mail + réponse automatique au départ
  *   - checklist  : checklist d'accueil du manager
+ *   - noteManager: note d'accueil facultative du manager
  *
  * Stockées localement par id de demande, JAMAIS envoyées à l'API.
  * Écart à proposer au membre 1 si l'équipe veut les persister côté serveur.

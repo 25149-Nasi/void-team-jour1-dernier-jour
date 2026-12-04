@@ -1,28 +1,37 @@
 /*
- * Backend simulé dans le navigateur (localStorage).
+ * Backend SIMULÉ dans le navigateur (localStorage) — isolé côté frontend.
  *
- * Reproduit la sémantique de lib/demandes.js, lib/notifications.js et
- * lib/utilisateurs.js du membre 1 (mêmes validations, mêmes messages,
- * mêmes codes d'erreur, mêmes effets), pour que les workflows se
- * comportent à l'identique avec la vraie API (voir client-api.js).
- * Les dates « jour » sont en UTC, comme côté serveur.
+ * Reproduit lib/demandes.js, lib/guide.js, lib/notifications.js et
+ * lib/utilisateurs.js du membre 1 (mêmes validations, messages, codes
+ * d'erreur et effets) et renvoie les mêmes objets qu'API.md, champs
+ * d'accessibilité compris (libelleStatut, annonce…).
+ *
+ * Même interface que client-api.js : après la fusion du backend, passer
+ * NEXT_PUBLIC_FLOW_SOURCE=api (voir passerelle.js) puis supprimer ce fichier.
+ * Les jours « AAAA-MM-JJ » sont en UTC, comme côté serveur.
  */
 
 import {
+  ACCES_PAR_DEFAUT,
   ACTEUR_SYSTEME,
   CONSERVATION,
   CONSERVATION_PAR_DEFAUT,
+  DUREE_SUIVI_BOITE_MAIL_PAR_DEFAUT,
+  ETAPES_GUIDE,
   JOURS_RAPPEL_AVANT_FERMETURE,
   MOTIF_MATERIEL_INDISPONIBLE,
   ROLES,
   ROLES_PAR_STATUT_CIBLE,
   STATUTS,
   STATUTS_AVEC_MOTIF,
+  SUIVI_PAR_MANAGER,
   TEXTE_ANONYMISE,
   TRANSITIONS,
+  TYPES_MATERIEL,
 } from "./contrat";
+import { LIBELLES_ETAT_BOITE_MAIL, annonceBoiteMail, libelleStatut, presenterDemande, presenterHistorique, texteProgression } from "./presentation";
 
-export const CLE_STOCKAGE = "flow-backend-local-v1";
+export const CLE_STOCKAGE = "flow-backend-local-v2";
 
 export class ErreurApi extends Error {
   constructor(message, statut = 400) {
@@ -31,7 +40,7 @@ export class ErreurApi extends Error {
   }
 }
 
-/* ---------- Dates (UTC, « AAAA-MM-JJ ») ---------- */
+/* ---------- Dates (UTC) ---------- */
 
 export const jourISO = (date = new Date()) => new Date(date).toISOString().slice(0, 10);
 const estJourValide = (t) => typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t) && jourISO(`${t}T00:00:00Z`) === t;
@@ -41,8 +50,11 @@ export function ajouterJours(jour, nombre) {
   return jourISO(d);
 }
 
+const EMAIL_VALIDE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const texte = (v) => (typeof v === "string" ? v.trim() : "");
 const nouvelId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const copie = (v) => structuredClone(v);
 
 /* ---------- Base locale ---------- */
 
@@ -66,25 +78,20 @@ function ecrireDb(db) {
   try {
     localStorage.setItem(CLE_STOCKAGE, JSON.stringify(db));
   } catch {
-    /* ignore */
+    /* stockage indisponible : la démo fonctionne en mémoire */
   }
 }
 
-/** Modification atomique : on travaille sur une copie, écrite seulement si tout réussit. */
+/** Modification atomique : copie de travail, écrite seulement si tout réussit. */
 function modifierDb(fn) {
-  const copie = structuredClone(lireDb());
-  const resultat = fn(copie);
-  ecrireDb(copie);
-  return structuredClone(resultat);
+  const travail = copie(lireDb());
+  const resultat = fn(travail);
+  ecrireDb(travail);
+  return copie(resultat);
 }
 
-/** Un autre onglet a modifié la base. */
 export function invaliderCache() {
   cacheDb = null;
-}
-
-export function reinitialiser() {
-  ecrireDb(genererDemo());
 }
 
 /* ---------- Acteur (équivalent de lib/auth.js) ---------- */
@@ -111,6 +118,7 @@ function peutVoir(acteur, demande) {
     case "ADMIN":
     case "RH":
     case "IT":
+    case "SYSTEME":
       return true;
     case "MANAGER":
       return demande.managerId === acteur.id;
@@ -123,7 +131,7 @@ function peutVoir(acteur, demande) {
 
 function trouverDemande(db, id, acteur) {
   const demande = db.demandes.find((d) => d.id === id);
-  if (!demande || (acteur.role !== "SYSTEME" && !peutVoir(acteur, demande))) throw new ErreurApi("Demande introuvable", 404);
+  if (!demande || !peutVoir(acteur, demande)) throw new ErreurApi("Demande introuvable", 404);
   return demande;
 }
 
@@ -138,8 +146,8 @@ function ajouterNotification(db, { destinataireId = null, destinataireRole = nul
 const estDestinataire = (n, acteur) => n.destinataireId === acteur.id || n.destinataireRole === acteur.role;
 const pourActeur = ({ luePar, ...reste }, acteur) => ({ ...reste, lue: luePar.includes(acteur.id) });
 
-function ajouterHistorique(db, { demandeId, acteurId, ancienStatut, nouveauStatut, motif = null, demandeInvestissement = null }) {
-  const e = { id: nouvelId(), demandeId, acteurId, date: new Date().toISOString(), ancienStatut, nouveauStatut, motif, demandeInvestissement };
+function ajouterHistorique(db, { demandeId, acteurId, ancienStatut, nouveauStatut, motif = null, demandeInvestissement = null, articlesIndisponibles = null }) {
+  const e = { id: nouvelId(), demandeId, acteurId, date: new Date().toISOString(), ancienStatut, nouveauStatut, motif, demandeInvestissement, articlesIndisponibles };
   db.historique.push(e);
   return e;
 }
@@ -159,16 +167,43 @@ function genererIdentifiant(db, prenom, nom) {
   return identifiant;
 }
 
-/* ---------- Création ---------- */
+/* ---------- Création (EX-01) ---------- */
+
+function preparerBesoinMateriel(besoin) {
+  if (!Array.isArray(besoin)) throw new ErreurApi("besoinMateriel doit être une liste d'articles (elle peut être vide)");
+  return besoin.map((element, index) => {
+    const article = typeof element === "string" ? { type: element } : element ?? {};
+    const type = texte(article.type).toUpperCase();
+    if (!(type in TYPES_MATERIEL)) {
+      throw new ErreurApi(`Type de matériel inconnu : ${article.type}. Valeurs possibles : ${Object.keys(TYPES_MATERIEL).join(", ")}`);
+    }
+    const quantite = article.quantite === undefined ? 1 : Number(article.quantite);
+    if (!Number.isInteger(quantite) || quantite < 1) throw new ErreurApi(`Quantité invalide pour l'article ${type} (entier ≥ 1)`);
+    const precision = texte(article.precision);
+    if (type === "AUTRE" && !precision) throw new ErreurApi("Un article de type AUTRE doit avoir une précision");
+    return {
+      id: `a${index + 1}`,
+      type,
+      libelle: type === "AUTRE" ? precision : TYPES_MATERIEL[type],
+      precision,
+      quantite,
+      disponibilite: "A_VERIFIER",
+      verifiePar: null,
+      verifieLe: null,
+    };
+  });
+}
 
 function creerDemandeDb(db, donnees, acteur) {
   exigerRole(acteur, ["RH"]);
-  const { collaborateur = {}, managerId, dateArrivee } = donnees ?? {};
-  for (const champ of ["nom", "prenom", "email", "poste"]) {
-    if (!collaborateur[champ] || !String(collaborateur[champ]).trim()) throw new ErreurApi(`Champ obligatoire manquant : collaborateur.${champ}`);
+  const { collaborateur = {}, managerId, dateArrivee, besoinMateriel } = donnees ?? {};
+  for (const champ of ["nom", "prenom", "email", "poste", "pays"]) {
+    if (!texte(collaborateur[champ])) throw new ErreurApi(`Champ obligatoire manquant : collaborateur.${champ}`);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(collaborateur.email)) throw new ErreurApi("Email du collaborateur invalide");
+  if (!EMAIL_VALIDE.test(collaborateur.email)) throw new ErreurApi("Email du collaborateur invalide");
   if (!estJourValide(dateArrivee)) throw new ErreurApi("dateArrivee obligatoire au format AAAA-MM-JJ");
+  if (besoinMateriel === undefined) throw new ErreurApi("Champ obligatoire manquant : besoinMateriel (liste, éventuellement vide)");
+  const articles = preparerBesoinMateriel(besoinMateriel);
   const manager = db.utilisateurs.find((u) => u.id === managerId && u.role === "MANAGER" && u.actif);
   if (!manager) throw new ErreurApi("managerId doit désigner un MANAGER actif");
 
@@ -176,12 +211,14 @@ function creerDemandeDb(db, donnees, acteur) {
   const demande = {
     id: nouvelId(),
     collaborateur: {
-      nom: collaborateur.nom.trim(),
-      prenom: collaborateur.prenom.trim(),
-      email: collaborateur.email.trim().toLowerCase(),
-      poste: collaborateur.poste.trim(),
-      service: collaborateur.service?.trim() ?? "",
+      nom: texte(collaborateur.nom),
+      prenom: texte(collaborateur.prenom),
+      email: texte(collaborateur.email).toLowerCase(),
+      poste: texte(collaborateur.poste),
+      service: texte(collaborateur.service),
+      pays: texte(collaborateur.pays),
     },
+    besoinMateriel: articles,
     utilisateurId: null,
     demandeurId: acteur.id,
     managerId,
@@ -189,6 +226,8 @@ function creerDemandeDb(db, donnees, acteur) {
     statut: "ENVOYEE",
     pause: null,
     motifRefus: null,
+    recapitulatif: null,
+    guide: null,
     depart: null,
     anonymise: false,
     creeLe: maintenant,
@@ -196,14 +235,36 @@ function creerDemandeDb(db, donnees, acteur) {
   };
   db.demandes.push(demande);
   ajouterHistorique(db, { demandeId: demande.id, acteurId: acteur.id, ancienStatut: null, nouveauStatut: "ENVOYEE" });
+
   const nom = `${demande.collaborateur.prenom} ${demande.collaborateur.nom}`;
+  const liste = articles.length ? articles.map((a) => `${a.quantite} × ${a.libelle}`).join(", ") : "aucun matériel";
   ajouterNotification(db, {
     destinataireRole: "IT",
     demandeId: demande.id,
     type: "NOUVELLE_DEMANDE",
-    message: `Nouvelle demande d'arrivée : ${nom} (${demande.collaborateur.poste}) le ${dateArrivee}`,
+    message: `Nouvelle demande d'arrivée : ${nom} (${demande.collaborateur.poste}, ${demande.collaborateur.pays}) le ${dateArrivee}. Matériel : ${liste}`,
   });
   ajouterNotification(db, { destinataireId: managerId, demandeId: demande.id, type: "NOUVELLE_DEMANDE", message: `Arrivée prévue dans votre équipe : ${nom} le ${dateArrivee}` });
+  return demande;
+}
+
+/* ---------- Vérification du matériel (IT) ---------- */
+
+function verifierMaterielDb(db, demandeId, verifications, acteur) {
+  exigerRole(acteur, ["IT"]);
+  if (!Array.isArray(verifications) || verifications.length === 0) throw new ErreurApi("articles doit être une liste non vide de { id, disponibilite }");
+  const demande = trouverDemande(db, demandeId, acteur);
+  if (!["EN_COURS", "EN_PAUSE"].includes(demande.statut)) {
+    throw new ErreurApi(`Le matériel se vérifie quand la demande est EN_COURS ou EN_PAUSE (statut actuel : ${demande.statut})`, 409);
+  }
+  const maintenant = new Date().toISOString();
+  for (const { id, disponibilite } of verifications) {
+    const article = demande.besoinMateriel.find((a) => a.id === id);
+    if (!article) throw new ErreurApi(`Article introuvable : ${id}`, 404);
+    if (!["DISPONIBLE", "INDISPONIBLE"].includes(disponibilite)) throw new ErreurApi(`disponibilite doit valoir DISPONIBLE ou INDISPONIBLE (article ${id})`);
+    Object.assign(article, { disponibilite, verifiePar: acteur.id, verifieLe: maintenant });
+  }
+  demande.modifieLe = maintenant;
   return demande;
 }
 
@@ -211,23 +272,123 @@ function creerDemandeDb(db, donnees, acteur) {
 
 function verifierDroit(acteur, demande, cible) {
   if (acteur.role === "ADMIN") return;
-  if (!(ROLES_PAR_STATUT_CIBLE[cible] ?? []).includes(acteur.role)) {
-    throw new ErreurApi(`Le rôle ${acteur.role} ne peut pas passer une demande en ${cible}`, 403);
-  }
+  if (!(ROLES_PAR_STATUT_CIBLE[cible] ?? []).includes(acteur.role)) throw new ErreurApi(`Le rôle ${acteur.role} ne peut pas passer une demande en ${cible}`, 403);
   if (acteur.role === "MANAGER" && demande.managerId !== acteur.id) throw new ErreurApi("Ce collaborateur ne fait pas partie de votre équipe", 403);
 }
 
-function validerDemandeInvestissement(d) {
-  if (!d || typeof d !== "object") throw new ErreurApi("demandeInvestissement obligatoire pour le motif MATERIEL_INDISPONIBLE");
-  const materiel = typeof d.materiel === "string" ? d.materiel.trim() : "";
-  if (!materiel) throw new ErreurApi("demandeInvestissement.materiel est obligatoire");
-  const quantite = d.quantite === undefined ? 1 : Number(d.quantite);
-  if (!Number.isInteger(quantite) || quantite < 1) throw new ErreurApi("demandeInvestissement.quantite doit être un entier ≥ 1");
-  const montantEstime = d.montantEstime === undefined || d.montantEstime === null ? null : Number(d.montantEstime);
-  if (montantEstime !== null && (!Number.isFinite(montantEstime) || montantEstime < 0)) {
-    throw new ErreurApi("demandeInvestissement.montantEstime doit être un nombre ≥ 0");
+function preparerPauseMateriel(demande, options) {
+  const indisponibles = demande.besoinMateriel.filter((a) => a.disponibilite === "INDISPONIBLE");
+  if (indisponibles.length === 0) throw new ErreurApi("MATERIEL_INDISPONIBLE : aucun article n'a été vérifié INDISPONIBLE", 409);
+  const demandeInvestissement = options.demandeInvestissement ?? true;
+  if (typeof demandeInvestissement !== "boolean") throw new ErreurApi("demandeInvestissement doit valoir true ou false");
+  return { demandeInvestissement, articlesIndisponibles: indisponibles.map(({ id, type, libelle, quantite }) => ({ id, type, libelle, quantite })) };
+}
+
+function verifierMaterielPret(demande) {
+  const pasPrets = demande.besoinMateriel.filter((a) => a.disponibilite !== "DISPONIBLE");
+  if (pasPrets.length) {
+    throw new ErreurApi(`Impossible de valider : matériel non prêt — ${pasPrets.map((a) => `${a.libelle} (${a.disponibilite})`).join(", ")}`, 409);
   }
-  return { materiel, quantite, montantEstime, justification: typeof d.justification === "string" ? d.justification.trim() : "" };
+}
+
+function activerCompte(db, demande, options, maintenant) {
+  const { nom, prenom, email } = demande.collaborateur;
+  if (db.utilisateurs.some((u) => u.email === email && u.actif)) throw new ErreurApi(`Un compte actif utilise déjà l'email ${email}`, 409);
+  let accesAccordes = ACCES_PAR_DEFAUT;
+  if (options.accesAccordes !== undefined) {
+    if (!Array.isArray(options.accesAccordes) || options.accesAccordes.some((a) => !texte(a))) throw new ErreurApi("accesAccordes doit être une liste de textes non vides");
+    accesAccordes = options.accesAccordes.map(texte);
+  }
+  const utilisateur = { id: nouvelId(), nom, prenom, email, identifiant: genererIdentifiant(db, prenom, nom), role: "EMPLOYE", managerId: demande.managerId, actif: true };
+  db.utilisateurs.push(utilisateur);
+  demande.utilisateurId = utilisateur.id;
+
+  const manager = db.utilisateurs.find((u) => u.id === demande.managerId);
+  const materiel = demande.besoinMateriel.map((a) => `${a.quantite} × ${a.libelle}`);
+  const prochainesEtapes = [`Première connexion le ${demande.dateArrivee} avec l'identifiant ${utilisateur.identifiant}`, "Changer le mot de passe temporaire dès la première connexion"];
+  if (materiel.length) prochainesEtapes.push(`Récupérer le matériel auprès de l'IT : ${materiel.join(", ")}`);
+  if (manager) prochainesEtapes.push(`Rencontrer son manager : ${manager.prenom} ${manager.nom}`);
+  prochainesEtapes.push("Suivre le guide de prise en main dans son espace");
+
+  demande.recapitulatif = {
+    genereLe: maintenant.toISOString(),
+    identifiant: utilisateur.identifiant,
+    email: utilisateur.email,
+    poste: demande.collaborateur.poste,
+    service: demande.collaborateur.service,
+    pays: demande.collaborateur.pays,
+    dateArrivee: demande.dateArrivee,
+    manager: manager ? { id: manager.id, prenom: manager.prenom, nom: manager.nom } : null,
+    accesAccordes,
+    materielRemis: materiel,
+    prochainesEtapes,
+    envoyeA: ["MANAGER", "RH", "EMPLOYE"],
+  };
+  demande.guide = { etapesTerminees: {}, termineLe: null, managerPrevenu: false };
+}
+
+function preparerDepart(db, demande, options, acteur, maintenant) {
+  const { dateFermeture } = options;
+  const conservation = options.conservation ?? CONSERVATION_PAR_DEFAUT;
+  if (!estJourValide(dateFermeture)) throw new ErreurApi("dateFermeture obligatoire au format AAAA-MM-JJ");
+  if (dateFermeture < jourISO(maintenant)) throw new ErreurApi("dateFermeture ne peut pas être dans le passé");
+  if (!(conservation in CONSERVATION)) throw new ErreurApi(`conservation doit valoir ${Object.keys(CONSERVATION).join(" ou ")}`);
+  const dureeConservationJours = CONSERVATION[conservation];
+
+  const choixSuivi = options.suiviPar === undefined ? SUIVI_PAR_MANAGER : texte(options.suiviPar);
+  let suiviPar;
+  if (choixSuivi === SUIVI_PAR_MANAGER) {
+    const manager = db.utilisateurs.find((u) => u.id === demande.managerId);
+    suiviPar = { type: "MANAGER", utilisateurId: demande.managerId, libelle: manager ? `${manager.prenom} ${manager.nom}` : "Manager" };
+  } else if (EMAIL_VALIDE.test(choixSuivi)) {
+    suiviPar = { type: "REDIRECTION", adresse: choixSuivi.toLowerCase(), libelle: choixSuivi.toLowerCase() };
+  } else {
+    throw new ErreurApi('suiviPar doit valoir "MANAGER" ou une adresse email de redirection');
+  }
+
+  const dureeSuiviBoiteMail = options.dureeSuiviBoiteMail === undefined ? DUREE_SUIVI_BOITE_MAIL_PAR_DEFAUT : Number(options.dureeSuiviBoiteMail);
+  if (!Number.isInteger(dureeSuiviBoiteMail) || dureeSuiviBoiteMail < 1 || dureeSuiviBoiteMail > dureeConservationJours) {
+    throw new ErreurApi(`dureeSuiviBoiteMail doit être un nombre de jours entre 1 et ${dureeConservationJours} (durée de conservation ${conservation})`);
+  }
+
+  return {
+    dateFermeture,
+    conservation,
+    dureeConservationJours,
+    dateSuppressionPrevue: ajouterJours(dateFermeture, dureeConservationJours),
+    programmePar: acteur.id,
+    rappelEnvoye: false,
+    compteDesactiveLe: null,
+    suiviPar,
+    dureeSuiviBoiteMail,
+    suiviBoiteMailJusquau: ajouterJours(dateFermeture, dureeSuiviBoiteMail),
+    etatBoiteMail: "ACTIVE",
+  };
+}
+
+function fermerCompte(db, demande, maintenant) {
+  const u = db.utilisateurs.find((x) => x.id === demande.utilisateurId);
+  if (u) u.actif = false;
+  if (!demande.depart) return;
+  demande.depart.compteDesactiveLe = maintenant.toISOString();
+  demande.depart.etatBoiteMail = "SUIVIE";
+  const { prenom, nom } = demande.collaborateur;
+  const { suiviPar, suiviBoiteMailJusquau } = demande.depart;
+  if (suiviPar.type === "MANAGER") {
+    ajouterNotification(db, {
+      destinataireId: suiviPar.utilisateurId,
+      demandeId: demande.id,
+      type: "SUIVI_BOITE_MAIL",
+      message: `Vous suivez la boîte mail de ${prenom} ${nom} jusqu'au ${suiviBoiteMailJusquau}`,
+    });
+  } else {
+    ajouterNotification(db, {
+      destinataireRole: "IT",
+      demandeId: demande.id,
+      type: "SUIVI_BOITE_MAIL",
+      message: `Rediriger la boîte mail de ${prenom} ${nom} vers ${suiviPar.adresse} jusqu'au ${suiviBoiteMailJusquau}`,
+    });
+  }
 }
 
 function appliquerChangement(db, demandeId, nouveauStatut, acteur, options = {}, maintenant = new Date()) {
@@ -236,97 +397,72 @@ function appliquerChangement(db, demandeId, nouveauStatut, acteur, options = {},
   const ancienStatut = demande.statut;
   verifierDroit(acteur, demande, nouveauStatut);
   if (!TRANSITIONS[ancienStatut].includes(nouveauStatut)) throw new ErreurApi(`Transition interdite : ${ancienStatut} → ${nouveauStatut}`, 409);
-  const motif = typeof options.motif === "string" ? options.motif.trim() : "";
+  const motif = texte(options.motif);
   if (STATUTS_AVEC_MOTIF.includes(nouveauStatut) && !motif) throw new ErreurApi(`Un motif est obligatoire pour passer en ${nouveauStatut}`);
 
   let demandeInvestissement = null;
+  let articlesIndisponibles = null;
   switch (nouveauStatut) {
     case "EN_PAUSE":
-      if (motif === MOTIF_MATERIEL_INDISPONIBLE) demandeInvestissement = validerDemandeInvestissement(options.demandeInvestissement);
-      demande.pause = { motif, depuis: maintenant.toISOString(), demandeInvestissement };
+      if (motif === MOTIF_MATERIEL_INDISPONIBLE) ({ demandeInvestissement, articlesIndisponibles } = preparerPauseMateriel(demande, options));
+      demande.pause = { motif, depuis: maintenant.toISOString(), demandeInvestissement, articlesIndisponibles };
       break;
     case "EN_COURS":
       demande.pause = null;
       break;
+    case "VALIDEE":
+      verifierMaterielPret(demande);
+      break;
     case "REFUSEE":
       demande.motifRefus = motif;
       break;
-    case "ACTIF": {
-      const { nom, prenom, email } = demande.collaborateur;
-      if (db.utilisateurs.some((u) => u.email === email && u.actif)) throw new ErreurApi(`Un compte actif utilise déjà l'email ${email}`, 409);
-      const u = { id: nouvelId(), nom, prenom, email, identifiant: genererIdentifiant(db, prenom, nom), role: "EMPLOYE", managerId: demande.managerId, actif: true };
-      db.utilisateurs.push(u);
-      demande.utilisateurId = u.id;
+    case "ACTIF":
+      activerCompte(db, demande, options, maintenant);
       break;
-    }
-    case "DEPART_PROGRAMME": {
-      const { dateFermeture } = options;
-      const conservation = options.conservation ?? CONSERVATION_PAR_DEFAUT;
-      if (!estJourValide(dateFermeture)) throw new ErreurApi("dateFermeture obligatoire au format AAAA-MM-JJ");
-      if (dateFermeture < jourISO(maintenant)) throw new ErreurApi("dateFermeture ne peut pas être dans le passé");
-      if (!(conservation in CONSERVATION)) throw new ErreurApi(`conservation doit valoir ${Object.keys(CONSERVATION).join(" ou ")}`);
-      const dateSuppressionPrevue = ajouterJours(dateFermeture, CONSERVATION[conservation]);
-      demande.depart = {
-        dateFermeture,
-        conservation,
-        dureeConservationJours: CONSERVATION[conservation],
-        dateSuppressionPrevue,
-        programmePar: acteur.id,
-        rappelEnvoye: false,
-        compteDesactiveLe: null,
-        boiteMailSuivieJusquau: dateSuppressionPrevue,
-      };
+    case "DEPART_PROGRAMME":
+      demande.depart = preparerDepart(db, demande, options, acteur, maintenant);
       break;
-    }
-    case "FERME": {
-      const u = db.utilisateurs.find((x) => x.id === demande.utilisateurId);
-      if (u) u.actif = false;
-      if (demande.depart) demande.depart.compteDesactiveLe = maintenant.toISOString();
+    case "FERME":
+      fermerCompte(db, demande, maintenant);
       break;
-    }
   }
 
   demande.statut = nouveauStatut;
   demande.modifieLe = maintenant.toISOString();
-  const entree = ajouterHistorique(db, { demandeId, acteurId: acteur.id, ancienStatut, nouveauStatut, motif: motif || null, demandeInvestissement });
+  const entree = ajouterHistorique(db, { demandeId, acteurId: acteur.id, ancienStatut, nouveauStatut, motif: motif || null, demandeInvestissement, articlesIndisponibles });
   notifierChangement(db, demande, ancienStatut, acteur, motif);
   return { demande, historique: entree };
 }
 
 function notifierChangement(db, demande, ancienStatut, acteur, motif) {
-  const { prenom, nom, poste, service, email } = demande.collaborateur;
+  const { prenom, nom } = demande.collaborateur;
   const nomC = `${prenom} ${nom}`;
+  if (demande.statut === "ACTIF") {
+    const recap = demande.recapitulatif;
+    const message = `Compte activé pour ${nomC} — identifiant : ${recap.identifiant}, accès : ${recap.accesAccordes.join(", ")}. Voir le récapitulatif de la demande.`;
+    ajouterNotification(db, { destinataireId: demande.managerId, demandeId: demande.id, type: "RECAPITULATIF", message });
+    ajouterNotification(db, { destinataireRole: "RH", demandeId: demande.id, type: "RECAPITULATIF", message });
+    ajouterNotification(db, {
+      destinataireId: demande.utilisateurId,
+      demandeId: demande.id,
+      type: "RECAPITULATIF",
+      message: `Bienvenue ${prenom} ! Votre identifiant : ${recap.identifiant}. Consultez votre récapitulatif et votre guide de prise en main.`,
+    });
+    return;
+  }
   let message = `Demande de ${nomC} : ${ancienStatut} → ${demande.statut}`;
   if (motif) message += ` (motif : ${motif})`;
   const dest = new Set([demande.demandeurId, demande.managerId, demande.utilisateurId]);
   dest.delete(acteur.id);
   dest.delete(null);
   for (const destinataireId of dest) ajouterNotification(db, { destinataireId, demandeId: demande.id, type: "CHANGEMENT_STATUT", message });
-
   if (demande.statut === "EN_PAUSE" && demande.pause?.demandeInvestissement) {
-    const inv = demande.pause.demandeInvestissement;
-    ajouterNotification(db, {
-      destinataireRole: "ADMIN",
-      demandeId: demande.id,
-      type: "DEMANDE_INVESTISSEMENT",
-      message: `Matériel indisponible pour ${nomC} : ${inv.quantite} × ${inv.materiel}` + (inv.montantEstime !== null ? ` (≈ ${inv.montantEstime} €)` : ""),
-    });
-  }
-  if (demande.statut === "ACTIF") {
-    const u = db.utilisateurs.find((x) => x.id === demande.utilisateurId);
-    ajouterNotification(db, {
-      destinataireId: demande.managerId,
-      demandeId: demande.id,
-      type: "RECAPITULATIF",
-      message:
-        `Compte activé pour ${nomC} — poste : ${poste}` +
-        (service ? `, service : ${service}` : "") +
-        `, arrivée : ${demande.dateArrivee}, identifiant : ${u?.identifiant}, email : ${email}`,
-    });
+    const liste = demande.pause.articlesIndisponibles.map((a) => `${a.quantite} × ${a.libelle}`).join(", ");
+    ajouterNotification(db, { destinataireRole: "ADMIN", demandeId: demande.id, type: "DEMANDE_INVESTISSEMENT", message: `Demande d'achat pour ${nomC} : ${liste}` });
   }
 }
 
-/* ---------- Échéances ---------- */
+/* ---------- Échéances (EX-04) ---------- */
 
 function envoyerRappel(db, demande) {
   const { prenom, nom } = demande.collaborateur;
@@ -339,19 +475,34 @@ function envoyerRappel(db, demande) {
   return notifs;
 }
 
+function fermerBoiteMail(db, demande) {
+  demande.depart.etatBoiteMail = "FERMEE";
+  const message = `Suivi terminé : la boîte mail de ${demande.collaborateur.prenom} ${demande.collaborateur.nom} est fermée`;
+  ajouterNotification(db, { destinataireRole: "IT", demandeId: demande.id, type: "BOITE_MAIL_FERMEE", message });
+  ajouterNotification(db, { destinataireId: demande.managerId, demandeId: demande.id, type: "BOITE_MAIL_FERMEE", message });
+}
+
 function anonymiser(db, demande, maintenant) {
   Object.assign(demande.collaborateur, { nom: TEXTE_ANONYMISE, prenom: "", email: TEXTE_ANONYMISE });
   demande.anonymise = true;
-  demande.depart.boiteMailSuivieJusquau = null;
+  demande.depart.etatBoiteMail = "FERMEE";
   demande.modifieLe = maintenant.toISOString();
   const u = db.utilisateurs.find((x) => x.id === demande.utilisateurId);
+  if (demande.recapitulatif) {
+    const ancien = demande.recapitulatif.identifiant;
+    Object.assign(demande.recapitulatif, {
+      identifiant: TEXTE_ANONYMISE,
+      email: TEXTE_ANONYMISE,
+      prochainesEtapes: demande.recapitulatif.prochainesEtapes.map((e) => e.replaceAll(ancien, TEXTE_ANONYMISE)),
+    });
+  }
   if (u) Object.assign(u, { nom: TEXTE_ANONYMISE, prenom: "", email: TEXTE_ANONYMISE, identifiant: TEXTE_ANONYMISE, actif: false });
   for (const n of db.notifications) if (n.demandeId === demande.id) n.message = `Données anonymisées (${TEXTE_ANONYMISE})`;
 }
 
 function traiterEcheancesDb(db, maintenant = new Date()) {
   const aujourdHui = jourISO(maintenant);
-  const bilan = { rappels: 0, fermetures: 0, anonymisations: 0 };
+  const bilan = { rappels: 0, fermetures: 0, boitesMailFermees: 0, anonymisations: 0 };
   for (const demande of db.demandes) {
     const depart = demande.depart;
     if (!depart) continue;
@@ -368,12 +519,57 @@ function traiterEcheancesDb(db, maintenant = new Date()) {
       appliquerChangement(db, demande.id, "FERME", ACTEUR_SYSTEME, { motif: "Fermeture automatique à la date prévue" }, maintenant);
       bilan.fermetures++;
     }
+    if (demande.statut === "FERME" && depart.etatBoiteMail === "SUIVIE" && aujourdHui >= depart.suiviBoiteMailJusquau) {
+      fermerBoiteMail(db, demande);
+      bilan.boitesMailFermees++;
+    }
     if (demande.statut === "FERME" && !demande.anonymise && aujourdHui >= depart.dateSuppressionPrevue) {
       anonymiser(db, demande, maintenant);
       bilan.anonymisations++;
     }
   }
   return bilan;
+}
+
+/* ---------- Guide (EX-03) ---------- */
+
+function trouverDemandeDuGuide(db, acteur, demandeId) {
+  let demande;
+  if (acteur.role === "EMPLOYE") {
+    demande = db.demandes.find((d) => d.utilisateurId === acteur.id);
+    if (!demande) throw new ErreurApi("Aucune demande liée à votre compte", 404);
+  } else {
+    if (!demandeId) throw new ErreurApi("Paramètre demandeId obligatoire pour ce rôle");
+    demande = trouverDemande(db, demandeId, acteur);
+  }
+  if (!demande.guide) throw new ErreurApi("Le guide est disponible une fois le compte activé", 409);
+  return demande;
+}
+
+function formaterGuide(demande, derniereAction = null) {
+  const { etapesTerminees, termineLe } = demande.guide;
+  const total = ETAPES_GUIDE.length;
+  const etapes = ETAPES_GUIDE.map((etape, i) => {
+    const terminee = etape.id in etapesTerminees;
+    return {
+      ...etape,
+      ordre: i + 1,
+      libelle: `Étape ${i + 1} sur ${total} : ${etape.titre}`,
+      terminee,
+      termineeLe: etapesTerminees[etape.id] ?? null,
+      annonce: terminee ? `Étape terminée : ${etape.titre}.` : null,
+    };
+  });
+  const terminees = etapes.filter((e) => e.terminee).length;
+  const termine = terminees === total;
+  const progression = texteProgression(terminees, total);
+  let annonce;
+  if (termine) annonce = "Bravo, vous avez terminé votre guide de prise en main !";
+  else if (derniereAction) {
+    const titre = ETAPES_GUIDE.find((e) => e.id === derniereAction.etapeId).titre;
+    annonce = derniereAction.terminee ? `Étape « ${titre} » terminée. ${progression}.` : `Étape « ${titre} » marquée comme non terminée. ${progression}.`;
+  } else annonce = `Guide de prise en main : ${progression}.`;
+  return { demandeId: demande.id, etapes, progression: { terminees, total, pourcentage: Math.round((terminees / total) * 100), texte: progression }, termine, termineLe, annonce };
 }
 
 /* ---------- Données de démo (équivalent de scripts/seed.mjs) ---------- */
@@ -395,61 +591,93 @@ function genererDemo() {
   const IT = { id: "u-it", role: "IT" };
   const MANAGER = { id: "u-manager", role: "MANAGER" };
   const j = jourISO();
-  const creer = (c, managerId, dateArrivee) => creerDemandeDb(db, { collaborateur: c, managerId, dateArrivee }, RH);
+  const creer = (collaborateur, managerId, dateArrivee, besoinMateriel) => creerDemandeDb(db, { collaborateur, managerId, dateArrivee, besoinMateriel }, RH);
   const passer = (d, statut, acteur, options) => appliquerChangement(db, d.id, statut, acteur, options);
+  const verifier = (d, dispo) => verifierMaterielDb(db, d.id, Object.entries(dispo).map(([id, disponibilite]) => ({ id, disponibilite })), IT);
 
-  creer({ nom: "Moreau", prenom: "Emma", email: "emma.moreau@flakt.example", poste: "Ingénieure R&D", service: "Recherche" }, "u-manager", ajouterJours(j, 14));
+  creer(
+    { nom: "Moreau", prenom: "Emma", email: "emma.moreau@flakt.example", poste: "Ingénieure R&D", service: "Recherche", pays: "Suède" },
+    "u-manager",
+    ajouterJours(j, 14),
+    ["ORDINATEUR", { type: "ECRAN", quantite: 2 }, "BADGE"],
+  );
 
-  const d2 = creer({ nom: "Garcia", prenom: "Nicolas", email: "nicolas.garcia@flakt.example", poste: "Technicien CVC", service: "Maintenance" }, "u-manager", ajouterJours(j, 7));
+  const d2 = creer(
+    { nom: "Garcia", prenom: "Nicolas", email: "nicolas.garcia@flakt.example", poste: "Technicien CVC", service: "Maintenance", pays: "France" },
+    "u-manager",
+    ajouterJours(j, 7),
+    ["ORDINATEUR", "TELEPHONE", "BADGE"],
+  );
   passer(d2, "EN_COURS", IT);
-  passer(d2, "EN_PAUSE", IT, {
-    motif: MOTIF_MATERIEL_INDISPONIBLE,
-    demandeInvestissement: { materiel: "Ordinateur portable", quantite: 1, montantEstime: 1200, justification: "Plus de portable en stock" },
-  });
+  verifier(d2, { a1: "INDISPONIBLE", a2: "DISPONIBLE", a3: "DISPONIBLE" });
+  passer(d2, "EN_PAUSE", IT, { motif: MOTIF_MATERIEL_INDISPONIBLE, demandeInvestissement: true });
 
-  const d3 = creer({ nom: "Roux", prenom: "Chloé", email: "chloe.roux@flakt.example", poste: "Commerciale", service: "Ventes" }, "u-manager2", ajouterJours(j, 30));
+  const d3 = creer(
+    { nom: "Roux", prenom: "Chloé", email: "chloe.roux@flakt.example", poste: "Commerciale", service: "Ventes", pays: "Allemagne" },
+    "u-manager2",
+    ajouterJours(j, 30),
+    ["ORDINATEUR", "TELEPHONE"],
+  );
   passer(d3, "EN_COURS", IT);
   passer(d3, "REFUSEE", IT, { motif: "Poste non budgété" });
 
-  const d4 = creer({ nom: "Fontaine", prenom: "Léa", email: "lea.fontaine@flakt.example", poste: "Assistante", service: "Administration" }, "u-manager", j);
+  const d4 = creer(
+    { nom: "Fontaine", prenom: "Léa", email: "lea.fontaine@flakt.example", poste: "Assistante", service: "Administration", pays: "France" },
+    "u-manager",
+    j,
+    ["ORDINATEUR", "BADGE"],
+  );
   passer(d4, "EN_COURS", IT);
+  verifier(d4, { a1: "DISPONIBLE", a2: "DISPONIBLE" });
   passer(d4, "VALIDEE", IT);
   passer(d4, "ACTIF", IT);
-  passer(d4, "DEPART_PROGRAMME", MANAGER, { dateFermeture: ajouterJours(j, 5), conservation: "LONGUE" });
+  passer(d4, "DEPART_PROGRAMME", MANAGER, { dateFermeture: ajouterJours(j, 5), conservation: "LONGUE", dureeSuiviBoiteMail: 60 });
 
-  const d5 = creer({ nom: "Petit", prenom: "Lucas", email: "lucas.petit@flakt.example", poste: "Développeur", service: "Informatique" }, "u-manager", j);
+  const d5 = creer(
+    { nom: "Petit", prenom: "Lucas", email: "lucas.petit@flakt.example", poste: "Développeur", service: "Informatique", pays: "Maroc" },
+    "u-manager",
+    j,
+    ["ORDINATEUR", "ECRAN", "CASQUE"],
+  );
   passer(d5, "EN_COURS", IT);
+  verifier(d5, { a1: "DISPONIBLE", a2: "DISPONIBLE", a3: "DISPONIBLE" });
   passer(d5, "VALIDEE", IT);
   const { demande } = passer(d5, "ACTIF", IT);
   const ancienId = demande.utilisateurId;
   db.utilisateurs.find((u) => u.id === ancienId).id = "u-employe";
-  db.demandes.find((d) => d.id === d5.id).utilisateurId = "u-employe";
+  const d5db = db.demandes.find((d) => d.id === d5.id);
+  d5db.utilisateurId = "u-employe";
   for (const n of db.notifications) if (n.destinataireId === ancienId) n.destinataireId = "u-employe";
+  const maintenant = new Date().toISOString();
+  d5db.guide.etapesTerminees = { "premiere-connexion": maintenant, securite: maintenant };
 
   return db;
 }
 
 /* ---------- Interface identique à client-api.js ---------- */
 
+const echeances = () => modifierDb((db) => traiterEcheancesDb(db));
+
 export async function moi(acteur) {
-  return structuredClone(verifierActeur(lireDb(), acteur).utilisateur);
+  return copie(verifierActeur(lireDb(), acteur).utilisateur);
 }
 
 export async function listerUtilisateurs(acteur, { role } = {}) {
   const db = lireDb();
   exigerRole(verifierActeur(db, acteur), ["RH", "IT"]);
-  return structuredClone(db.utilisateurs.filter((u) => !role || u.role === role));
+  return copie(db.utilisateurs.filter((u) => !role || u.role === role));
 }
 
 export async function listerDemandes(acteur, { statut } = {}) {
-  modifierDb((db) => traiterEcheancesDb(db));
+  echeances();
   const db = lireDb();
   const a = verifierActeur(db, acteur);
-  return structuredClone(
+  return copie(
     db.demandes
       .filter((d) => peutVoir(a, d))
       .filter((d) => !statut || d.statut === statut)
-      .sort((x, y) => y.creeLe.localeCompare(x.creeLe)),
+      .sort((x, y) => y.creeLe.localeCompare(x.creeLe))
+      .map((d) => presenterDemande(d, a)),
   );
 }
 
@@ -457,26 +685,101 @@ export async function obtenirDemande(acteur, id) {
   const db = lireDb();
   const a = verifierActeur(db, acteur);
   const demande = trouverDemande(db, id, a);
-  const historique = db.historique.filter((h) => h.demandeId === id).sort((x, y) => x.date.localeCompare(y.date));
-  return structuredClone({ ...demande, historique });
+  const historique = db.historique
+    .filter((h) => h.demandeId === id)
+    .sort((x, y) => x.date.localeCompare(y.date))
+    .map(presenterHistorique);
+  return copie({ ...presenterDemande(demande, a), historique });
 }
 
 export async function creerDemande(acteur, corps) {
-  return modifierDb((db) => creerDemandeDb(db, corps, verifierActeur(db, acteur)));
+  return modifierDb((db) => {
+    const a = verifierActeur(db, acteur);
+    return presenterDemande(creerDemandeDb(db, corps, a), a);
+  });
+}
+
+export async function verifierMateriel(acteur, id, articles) {
+  return modifierDb((db) => {
+    const a = verifierActeur(db, acteur);
+    return presenterDemande(verifierMaterielDb(db, id, articles, a), a);
+  });
 }
 
 export async function changerStatut(acteur, id, { nouveauStatut, ...options }) {
-  return modifierDb((db) => appliquerChangement(db, id, nouveauStatut, verifierActeur(db, acteur), options));
+  return modifierDb((db) => {
+    const a = verifierActeur(db, acteur);
+    const { demande, historique } = appliquerChangement(db, id, nouveauStatut, a, options);
+    return { demande: presenterDemande(demande, a), historique: presenterHistorique(historique) };
+  });
+}
+
+export async function obtenirGuide(acteur, demandeId) {
+  const db = lireDb();
+  return copie(formaterGuide(trouverDemandeDuGuide(db, verifierActeur(db, acteur), demandeId)));
+}
+
+export async function marquerEtapeGuide(acteur, { etapeId, terminee = true } = {}, demandeId) {
+  return modifierDb((db) => {
+    const a = verifierActeur(db, acteur);
+    if (!["EMPLOYE", "ADMIN"].includes(a.role)) throw new ErreurApi("Seul l'employé peut mettre à jour son guide", 403);
+    if (!ETAPES_GUIDE.some((e) => e.id === etapeId)) throw new ErreurApi(`Étape inconnue : ${etapeId}`);
+    if (typeof terminee !== "boolean") throw new ErreurApi("terminee doit valoir true ou false");
+    const demande = trouverDemandeDuGuide(db, a, demandeId);
+    const guide = demande.guide;
+    const maintenant = new Date().toISOString();
+    if (terminee) guide.etapesTerminees[etapeId] ??= maintenant;
+    else delete guide.etapesTerminees[etapeId];
+    const toutTermine = ETAPES_GUIDE.every((e) => e.id in guide.etapesTerminees);
+    if (toutTermine && !guide.termineLe) {
+      guide.termineLe = maintenant;
+      if (!guide.managerPrevenu) {
+        guide.managerPrevenu = true;
+        ajouterNotification(db, {
+          destinataireId: demande.managerId,
+          demandeId: demande.id,
+          type: "GUIDE_TERMINE",
+          message: `${demande.collaborateur.prenom} ${demande.collaborateur.nom} a terminé son guide de prise en main`,
+        });
+      }
+    } else if (!toutTermine) guide.termineLe = null;
+    return formaterGuide(demande, { etapeId, terminee });
+  });
+}
+
+export async function listerBoitesMail(acteur) {
+  echeances();
+  const db = lireDb();
+  const a = verifierActeur(db, acteur);
+  exigerRole(a, ["IT", "MANAGER"]);
+  return copie(
+    db.demandes
+      .filter((d) => d.depart && peutVoir(a, d))
+      .sort((x, y) => x.depart.dateFermeture.localeCompare(y.depart.dateFermeture))
+      .map((d) => ({
+        demandeId: d.id,
+        collaborateur: { nom: d.collaborateur.nom, prenom: d.collaborateur.prenom, email: d.collaborateur.email },
+        statut: d.statut,
+        libelleStatut: libelleStatut(d.statut),
+        dateFermeture: d.depart.dateFermeture,
+        suiviPar: d.depart.suiviPar,
+        dureeSuiviBoiteMail: d.depart.dureeSuiviBoiteMail,
+        suiviBoiteMailJusquau: d.depart.suiviBoiteMailJusquau,
+        etatBoiteMail: d.depart.etatBoiteMail,
+        libelleEtatBoiteMail: LIBELLES_ETAT_BOITE_MAIL[d.depart.etatBoiteMail],
+        annonce: annonceBoiteMail(d),
+      })),
+  );
 }
 
 export async function listerNotifications(acteur) {
-  modifierDb((db) => traiterEcheancesDb(db));
+  echeances();
   const db = lireDb();
   const a = verifierActeur(db, acteur);
   return db.notifications
     .filter((n) => estDestinataire(n, a))
     .sort((x, y) => y.creeLe.localeCompare(x.creeLe))
-    .map((n) => pourActeur(structuredClone(n), a));
+    .map((n) => pourActeur(copie(n), a));
 }
 
 export async function marquerNotificationLue(acteur, id) {
@@ -496,13 +799,9 @@ export async function simulerRappelJ7(acteur, demandeId) {
     if (demandeId) {
       demande = db.demandes.find((d) => d.id === demandeId);
       if (!demande) throw new ErreurApi("Demande introuvable", 404);
-      if (demande.statut !== "DEPART_PROGRAMME") {
-        throw new ErreurApi(`La demande doit être au statut DEPART_PROGRAMME (statut actuel : ${demande.statut})`, 409);
-      }
+      if (demande.statut !== "DEPART_PROGRAMME") throw new ErreurApi(`La demande doit être au statut DEPART_PROGRAMME (statut actuel : ${demande.statut})`, 409);
     } else {
-      demande = db.demandes
-        .filter((d) => d.statut === "DEPART_PROGRAMME")
-        .sort((x, y) => x.depart.dateFermeture.localeCompare(y.depart.dateFermeture))[0];
+      demande = db.demandes.filter((d) => d.statut === "DEPART_PROGRAMME").sort((x, y) => x.depart.dateFermeture.localeCompare(y.depart.dateFermeture))[0];
       if (!demande) throw new ErreurApi("Aucune demande au statut DEPART_PROGRAMME", 404);
     }
     const notifs = envoyerRappel(db, demande);
@@ -513,4 +812,11 @@ export async function simulerRappelJ7(acteur, demandeId) {
       notifications: notifs.map(({ luePar, ...n }) => ({ ...n, lue: false })),
     };
   });
+}
+
+export async function reinitialiser(acteur) {
+  exigerRole(verifierActeur(lireDb(), acteur), []);
+  const db = genererDemo();
+  ecrireDb(db);
+  return { message: "Données de départ restaurées", stockage: "navigateur", utilisateurs: db.utilisateurs.length, demandes: db.demandes.length };
 }

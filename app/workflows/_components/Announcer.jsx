@@ -10,24 +10,33 @@ const SENSORY_KEY = "flow-sensory";
 
 /**
  * Région live unique : chaque message est lu par les lecteurs d'écran
- * et affiché sous forme de note visuelle. Le son et la vibration
- * (facultatifs, désactivés par défaut) ne font que doubler ce message.
+ * (aria-live="polite") et affiché sous forme de note visuelle refermable.
+ * Le son et la vibration (facultatifs, désactivés par défaut) ne font que
+ * doubler ce message : ils ne sont jamais le seul signal.
  */
 export function AnnouncerProvider({ children }) {
   const [toasts, setToasts] = useState([]);
-  const [sensory, setSensory] = useState(() => {
-    if (typeof window === "undefined") return false; // prérendu serveur
-    try {
-      return localStorage.getItem(SENSORY_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const sensoryRef = useRef(sensory);
+  const [sensory, setSensory] = useState(false);
+  const sensoryRef = useRef(false);
+  const charge = useRef(false);
   const counter = useRef(0);
+
+  // Préférence relue après le montage (le serveur pré-rend toujours « désactivé »).
+  useEffect(() => {
+    let actif = false;
+    try {
+      actif = localStorage.getItem(SENSORY_KEY) === "1";
+    } catch {
+      /* stockage indisponible */
+    }
+    charge.current = true;
+    sensoryRef.current = actif;
+    if (actif) setSensory(true); // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
 
   useEffect(() => {
     sensoryRef.current = sensory;
+    if (!charge.current) return;
     try {
       localStorage.setItem(SENSORY_KEY, sensory ? "1" : "0");
     } catch {
@@ -41,7 +50,7 @@ export function AnnouncerProvider({ children }) {
     (message, tone = "success") => {
       const id = ++counter.current;
       setToasts((t) => [...t.slice(-2), { id, message, tone }]);
-      window.setTimeout(() => dismiss(id), 6500);
+      window.setTimeout(() => dismiss(id), 8000);
       if (tone === "success" && sensoryRef.current) {
         playChime();
         buzz();
@@ -59,7 +68,7 @@ export function AnnouncerProvider({ children }) {
             <div key={t.id} className={`toast toast-${t.tone}`}>
               <Icon name={t.tone === "warn" ? "alert" : t.tone === "info" ? "info" : "check"} size={18} />
               <span>{t.message}</span>
-              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label="Fermer la notification">
+              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label="Fermer le message">
                 <Icon name="x" size={14} />
               </button>
             </div>

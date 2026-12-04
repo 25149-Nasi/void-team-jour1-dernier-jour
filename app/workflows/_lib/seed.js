@@ -4,48 +4,40 @@
  * ou du backend simulé : voir passerelle.js.
  */
 
+export const DEFI = "Défi FläktGroup — Jour 1 → Dernier jour";
+
+/** Nom du produit affiché dans l'en-tête (identité visuelle des workflows). */
 export const PRODUCT = { name: "FLOW", tagline: "People journey" };
 
 /**
- * Sites de démonstration (annotation front, absente de l'API).
- * x / y : position sur le schéma (0–100), pas une projection géographique.
- * lat / lon : prévision météo d'accueil.
+ * Pays proposés dans le formulaire RH (collaborateur.pays, texte libre côté API).
+ * ville / tz / lat / lon : site FläktGroup de référence, pour l'heure locale
+ * et la météo du premier jour ; x / y : position sur le schéma des sites
+ * (0–100, non à l'échelle ; hub = site pivot). Informations d'affichage, jamais envoyées.
  */
-export const SITES = [
-  { id: "lille", city: "Lille", country: "France", tz: "Europe/Paris", lat: 50.63, lon: 3.06, x: 30, y: 40, hub: true },
-  { id: "leeds", city: "Leeds", country: "Royaume-Uni", tz: "Europe/London", lat: 53.8, lon: -1.55, x: 13, y: 22 },
-  { id: "madrid", city: "Madrid", country: "Espagne", tz: "Europe/Madrid", lat: 40.42, lon: -3.7, x: 12, y: 66 },
-  { id: "munich", city: "Munich", country: "Allemagne", tz: "Europe/Berlin", lat: 48.14, lon: 11.58, x: 50, y: 50 },
-  { id: "jonkoping", city: "Jönköping", country: "Suède", tz: "Europe/Stockholm", lat: 57.78, lon: 14.16, x: 50, y: 14 },
-  { id: "dubai", city: "Dubaï", country: "Émirats arabes unis", tz: "Asia/Dubai", lat: 25.2, lon: 55.27, x: 72, y: 70 },
-  { id: "bangalore", city: "Bangalore", country: "Inde", tz: "Asia/Kolkata", lat: 12.97, lon: 77.59, x: 88, y: 88 },
+export const PAYS = [
+  { nom: "France", ville: "Lille", tz: "Europe/Paris", lat: 50.63, lon: 3.06, x: 30, y: 40, hub: true },
+  { nom: "Allemagne", ville: "Munich", tz: "Europe/Berlin", lat: 48.14, lon: 11.58, x: 50, y: 50 },
+  { nom: "Suède", ville: "Jönköping", tz: "Europe/Stockholm", lat: 57.78, lon: 14.16, x: 50, y: 14 },
+  { nom: "Royaume-Uni", ville: "Leeds", tz: "Europe/London", lat: 53.8, lon: -1.55, x: 13, y: 22 },
+  { nom: "Espagne", ville: "Madrid", tz: "Europe/Madrid", lat: 40.42, lon: -3.7, x: 12, y: 66 },
+  { nom: "Italie", ville: "Milan", tz: "Europe/Rome", lat: 45.46, lon: 9.19, x: 40, y: 68 },
+  { nom: "Maroc", ville: "Casablanca", tz: "Africa/Casablanca", lat: 33.57, lon: -7.59, x: 10, y: 88 },
+  { nom: "Émirats arabes unis", ville: "Dubaï", tz: "Asia/Dubai", lat: 25.2, lon: 55.27, x: 72, y: 70 },
+  { nom: "Inde", ville: "Bangalore", tz: "Asia/Kolkata", lat: 12.97, lon: 77.59, x: 88, y: 88 },
 ];
-export const SITE_PAR_DEFAUT = "lille";
-export const siteById = (id) => SITES.find((s) => s.id === id) ?? SITES[0];
 
-/** Checklist d'accueil du manager (annotation front). */
+/** Infos d'affichage d'un pays (null si pays saisi hors liste). */
+export const paysInfo = (nom) => PAYS.find((p) => p.nom === nom) ?? null;
+
+/** Checklist d'accueil du manager (annotation front, enregistrée sur l'appareil). */
 export const MANAGER_CHECKLIST = [
   { id: "desk", label: "Poste de travail et matériel vérifiés sur place" },
-  { id: "badge", label: "Badge d’accès au site demandé" },
   { id: "buddy", label: "Parrain ou marraine désigné(e)" },
   { id: "meeting", label: "Réunion d’accueil planifiée la première semaine" },
-  { id: "login", label: "Identifiant prêt à être remis le jour J" },
+  { id: "login", label: "Identifiant prêt à être remis le premier jour" },
 ];
 
 /** Motifs proposés à l'IT (le motif reste un texte libre côté API). */
 export const MOTIFS_PAUSE = ["En attente du contrat signé", "Informations manquantes", "Licence en attente d’approbation"];
 export const MOTIFS_REFUS = ["Poste non budgété", "Doublon d’une demande existante", "Date d’arrivée incohérente"];
-
-/** Sites des collaborateurs de démo (seed du membre 1), tant qu'aucune annotation n'existe. */
-const SITES_DEMO_PAR_EMAIL = {
-  "emma.moreau@flakt.example": "munich",
-  "nicolas.garcia@flakt.example": "lille",
-  "chloe.roux@flakt.example": "leeds",
-  "lea.fontaine@flakt.example": "lille",
-  "lucas.petit@flakt.example": "jonkoping",
-};
-
-/** Site d'une demande : annotation front, sinon site de démo, sinon site par défaut. */
-export function siteDe(demande, annotations) {
-  return annotations?.[demande.id]?.site ?? SITES_DEMO_PAR_EMAIL[demande.collaborateur.email] ?? SITE_PAR_DEFAUT;
-}

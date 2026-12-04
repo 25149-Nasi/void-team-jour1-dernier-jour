@@ -1,31 +1,27 @@
 import { useEffect, useSyncExternalStore } from "react";
 import passerelle, { SOURCE } from "./passerelle";
-import { CLE_STOCKAGE, invaliderCache, reinitialiser } from "./backend-local";
-import {
-  CLE_ANNOTATIONS,
-  abonnerAnnotations,
-  instantaneAnnotations,
-  invaliderAnnotations,
-  reinitialiserAnnotations,
-} from "./annotations";
+import { CLE_STOCKAGE, invaliderCache } from "./backend-local";
+import { CLE_ANNOTATIONS, abonnerAnnotations, instantaneAnnotations, invaliderAnnotations, reinitialiserAnnotations } from "./annotations";
 import { ACTEURS, MANAGERS_DEMO } from "./contrat";
 
 /*
  * Store des workflows (membre 2).
  *
- * Cache par acteur des réponses de l'API (ou du backend simulé) :
- *   vue(acteur)   → { demandes, notifications, erreur }   (GET /api/demandes + /api/notifications)
- *   detail(id)    → demande + historique                  (GET /api/demandes/[id])
- *   utilisateurs  → comptes                               (GET /api/utilisateurs)
- * Après chaque action (agir), tout ce qui est en cache est rechargé.
+ * Cache des réponses de l'API (ou du backend simulé), une entrée par ressource :
+ *   vue:<acteur>            GET /api/demandes + GET /api/notifications
+ *   detail:<acteur>:<id>    GET /api/demandes/[id] (avec historique)
+ *   guide:<acteur>:<id>     GET /api/guide?demandeId=
+ *   boites:<acteur>         GET /api/boites-mail
+ *   utilisateurs            GET /api/utilisateurs
+ * Après chaque action (agir), toutes les entrées en cache sont rechargées :
+ * le suivi est donc à jour immédiatement dans chaque vue.
  *
- * Côté serveur les instantanés valent null : la page pré-rendue affiche
- * un squelette, les données sont chargées dans le navigateur.
+ * Côté serveur les instantanés valent null : chaque vue pré-rend son
+ * squelette, les données arrivent dans le navigateur.
  */
 
-const vues = new Map(); // acteurId → { acteur, demandes, notifications, erreur }
-const details = new Map(); // `${acteurId}:${demandeId}` → { acteur, demande, erreur }
-let utilisateurs = null;
+const cache = new Map(); // cle → { valeur, erreur }
+const chargeurs = new Map(); // cle → () => Promise
 const enCours = new Set();
 const ecouteurs = new Set();
 
@@ -51,61 +47,22 @@ function abonner(l) {
   };
 }
 
-/* ---------- Chargements ---------- */
-
-async function charger(cle, fn) {
+async function charger(cle) {
   if (enCours.has(cle)) return;
   enCours.add(cle);
   try {
-    await fn();
+    cache.set(cle, { valeur: await chargeurs.get(cle)(), erreur: null });
+  } catch (e) {
+    cache.set(cle, { valeur: null, erreur: e.message });
   } finally {
     enCours.delete(cle);
     emettre();
   }
 }
 
-function chargerVue(acteur) {
-  return charger(`vue:${acteur.id}`, async () => {
-    try {
-      const [demandes, notifications] = await Promise.all([passerelle.listerDemandes(acteur), passerelle.listerNotifications(acteur)]);
-      vues.set(acteur.id, { acteur, demandes, notifications, erreur: null });
-    } catch (e) {
-      vues.set(acteur.id, { acteur, demandes: [], notifications: [], erreur: e.message });
-    }
-  });
-}
-
-function chargerDetail(acteur, id) {
-  const cle = `${acteur.id}:${id}`;
-  return charger(`detail:${cle}`, async () => {
-    try {
-      details.set(cle, { acteur, demande: await passerelle.obtenirDemande(acteur, id), erreur: null });
-    } catch (e) {
-      details.set(cle, { acteur, demande: null, erreur: e.message });
-    }
-  });
-}
-
-function chargerUtilisateurs() {
-  return charger("utilisateurs", async () => {
-    try {
-      utilisateurs = await passerelle.listerUtilisateurs(ACTEURS.rh);
-    } catch {
-      utilisateurs = [];
-    }
-  });
-}
-
 /** Recharge tout ce qui est en cache (après une action ou un changement dans un autre onglet). */
-export async function rafraichir() {
-  const aRecharger = [...vues.values()].map((v) => chargerVue(v.acteur));
-  const detailsARecharger = [...details.entries()].map(([, d]) => d);
-  details.clear();
-  await Promise.all([
-    ...aRecharger,
-    ...detailsARecharger.filter((d) => d.demande).map((d) => chargerDetail(d.acteur, d.demande.id)),
-    chargerUtilisateurs(),
-  ]);
+export function rafraichir() {
+  return Promise.all([...cache.keys()].map(charger));
 }
 
 /**
@@ -120,46 +77,68 @@ export async function agir(operation) {
 }
 
 export async function reinitialiserDemo() {
-  if (SOURCE === "api") passerelle.reinitialiser();
-  reinitialiser();
+  const r = await passerelle.reinitialiser(ACTEURS.admin);
   reinitialiserAnnotations();
   await rafraichir();
+  return r;
 }
 
 /* ---------- Hooks ---------- */
 
-export function useVue(acteur) {
-  const instantane = useSyncExternalStore(abonner, () => vues.get(acteur.id) ?? null, () => null);
+function useRessource(cle, chargeur) {
+  const instantane = useSyncExternalStore(abonner, () => (cle ? cache.get(cle) ?? null : null), () => null);
   useEffect(() => {
-    if (!vues.has(acteur.id)) chargerVue(acteur);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acteur.id, acteur.role]);
-  return instantane;
-}
-
-export function useDetail(acteur, id) {
-  const cle = `${acteur.id}:${id}`;
-  const instantane = useSyncExternalStore(abonner, () => (id ? details.get(cle) ?? null : null), () => null);
-  useEffect(() => {
-    if (id && !details.has(cle)) chargerDetail(acteur, id);
+    if (!cle) return;
+    chargeurs.set(cle, chargeur);
+    if (!cache.has(cle)) charger(cle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   return instantane;
 }
 
+/** { demandes, notifications } de l'acteur, ou null pendant le chargement. erreur si l'appel échoue. */
+export function useVue(acteur) {
+  const r = useRessource(`vue:${acteur.id}`, async () => {
+    const [demandes, notifications] = await Promise.all([passerelle.listerDemandes(acteur), passerelle.listerNotifications(acteur)]);
+    return { demandes, notifications };
+  });
+  if (!r) return null;
+  return r.erreur ? { demandes: [], notifications: [], erreur: r.erreur } : { ...r.valeur, erreur: null };
+}
+
+/**
+ * Recharge une seule demande (GET /api/demandes/[id]). Sans effet si un
+ * chargement de cette demande est déjà en cours : pas de requêtes concurrentes.
+ */
+export function rechargerDetail(acteur, id) {
+  const cle = `detail:${acteur.id}:${id}`;
+  if (!chargeurs.has(cle) || enCours.has(cle)) return Promise.resolve();
+  return charger(cle);
+}
+
+/** Demande + historique. */
+export function useDetail(acteur, id) {
+  return useRessource(id ? `detail:${acteur.id}:${id}` : null, () => passerelle.obtenirDemande(acteur, id));
+}
+
+/** Guide de prise en main d'une demande activée (lecture). */
+export function useGuide(acteur, demandeId) {
+  return useRessource(demandeId ? `guide:${acteur.id}:${demandeId}` : null, () => passerelle.obtenirGuide(acteur, demandeId));
+}
+
+export function useBoitesMail(acteur) {
+  return useRessource(`boites:${acteur.id}`, () => passerelle.listerBoitesMail(acteur));
+}
+
 export function useUtilisateurs() {
-  const instantane = useSyncExternalStore(abonner, () => utilisateurs, () => null);
-  useEffect(() => {
-    if (utilisateurs === null) chargerUtilisateurs();
-  }, []);
-  return instantane;
+  return useRessource("utilisateurs", () => passerelle.listerUtilisateurs(ACTEURS.rh))?.valeur ?? null;
 }
 
 export function useAnnotations() {
   return useSyncExternalStore(abonnerAnnotations, instantaneAnnotations, () => null);
 }
 
-/* ---------- Manager consulté (préférence locale) ---------- */
+/* ---------- Manager consulté (préférence locale de démo) ---------- */
 
 const CLE_MANAGER = "flow-manager-courant";
 
