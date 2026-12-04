@@ -5,9 +5,10 @@ import { VIEWS, viewById } from "../_lib/views";
 import { PRODUCT } from "../_lib/seed";
 import { useSensory } from "./Announcer";
 import FlowRail from "./FlowRail";
+import NotificationsPanel from "./NotificationsPanel";
 import Icon from "./Icon";
 
-export default function Masthead({ view, counts, user, reminders, onShowReminders, onReset }) {
+export default function Masthead({ view, counts, user, acteur, notifications, onReset }) {
   const router = useRouter();
   const { enabled, setEnabled } = useSensory();
 
@@ -51,19 +52,7 @@ export default function Masthead({ view, counts, user, reminders, onShowReminder
             Son discret et vibration après une action réussie. Chaque action reste aussi confirmée par un message.
           </span>
 
-          <button
-            type="button"
-            className={`icon-btn ${reminders ? "is-block" : ""}`}
-            onClick={onShowReminders}
-            aria-label={reminders ? `${reminders} rappel${reminders > 1 ? "s" : ""} de fermeture à traiter` : "Aucun rappel de fermeture"}
-          >
-            <Icon name="bell" size={18} />
-            {reminders > 0 && (
-              <span className="icon-btn-count" aria-hidden="true">
-                {reminders}
-              </span>
-            )}
-          </button>
+          <NotificationsPanel acteur={acteur} notifications={notifications} />
 
           <button type="button" className="icon-btn" onClick={onReset} aria-label="Réinitialiser les données de démonstration">
             <Icon name="reset" size={18} />

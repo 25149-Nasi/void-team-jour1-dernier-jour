@@ -1,9 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useWorkflowStore } from "../_lib/store";
-import { ACCESSES, EQUIPMENT, MANAGERS, SITES, USERS, managerById, siteById } from "../_lib/seed";
-import { diffDays, formatDate, relativeDays, todayISO } from "../_lib/dates";
+import { agir, useAnnotations, useUtilisateurs, useVue } from "../_lib/store";
+import { annoter } from "../_lib/annotations";
+import { ACTEURS, nomComplet } from "../_lib/contrat";
+import { SITES, SITE_PAR_DEFAUT, siteById, siteDe } from "../_lib/seed";
+import { diffDays, formatDate, jourUTC, relativeDays } from "../_lib/dates";
+import { isEmail } from "../_lib/people";
 import { utcOffset } from "../_lib/time";
 import Field, { ErrorSummary, Fieldset, fieldProps } from "../_components/Field";
 import StatusBadge from "../_components/StatusBadge";
@@ -13,197 +16,225 @@ import ViewFrame, { Figure } from "../_components/ViewFrame";
 import { useAnnounce } from "../_components/Announcer";
 import Icon from "../_components/Icon";
 
-const EMPTY = {
-  name: "",
-  title: "",
-  site: "lille",
-  startDate: "",
-  managerId: "",
-  equipment: EQUIPMENT[0],
-  accesses: ["Microsoft 365", "Portail collaborateur"],
-  notes: "",
+const ACTEUR = ACTEURS.rh;
+const P = "rh-";
+
+const VIDE = { prenom: "", nom: "", email: "", poste: "", service: "", managerId: "", dateArrivee: "", site: SITE_PAR_DEFAUT };
+
+const LIBELLES = {
+  prenom: "Prénom",
+  nom: "Nom",
+  email: "E-mail professionnel",
+  poste: "Poste",
+  managerId: "Manager",
+  dateArrivee: "Date d’arrivée",
 };
 
-const LABELS = { name: "Nom complet", title: "Poste", startDate: "Date d’arrivée", managerId: "Manager", accesses: "Accès" };
-
-const FILTERS = [
-  { id: "all", label: "Toutes" },
-  { id: "open", label: "En cours" },
-  { id: "block", label: "Bloquées" },
-  { id: "ready", label: "Prêtes" },
+const FILTRES = [
+  { id: "all", label: "Toutes", match: () => true },
+  { id: "open", label: "En cours", match: (s) => ["ENVOYEE", "EN_COURS", "VALIDEE"].includes(s) },
+  { id: "block", label: "Bloquées", match: (s) => s === "EN_PAUSE" || s === "REFUSEE" },
+  { id: "active", label: "Actives", match: (s) => s === "ACTIF" },
+  { id: "out", label: "Départs", match: (s) => s === "DEPART_PROGRAMME" || s === "FERME" },
 ];
 
-function matches(filter, status) {
-  if (filter === "open") return status === "pending_it" || status === "pending_manager";
-  if (filter === "block") return status === "paused" || status === "rejected";
-  if (filter === "ready") return status === "confirmed";
-  return true;
-}
-
-function validate(f) {
+// Mêmes règles que creerDemande (API.md) : erreurs détectées avant l'envoi.
+function valider(f) {
   const e = {};
-  if (f.name.trim().split(/\s+/).length < 2) e.name = "Indiquez le prénom et le nom.";
-  if (!f.title.trim()) e.title = "Indiquez l’intitulé du poste.";
-  if (!f.startDate) e.startDate = "Choisissez une date.";
-  else if (f.startDate < todayISO()) e.startDate = "La date ne peut pas être passée.";
+  for (const k of ["prenom", "nom", "poste"]) if (!f[k].trim()) e[k] = "Champ obligatoire.";
+  if (!isEmail(f.email)) e.email = "Adresse e-mail invalide.";
   if (!f.managerId) e.managerId = "Sélectionnez le manager.";
-  if (f.accesses.length === 0) e.accesses = "Cochez au moins un accès.";
+  if (!f.dateArrivee) e.dateArrivee = "Choisissez une date.";
   return e;
 }
 
 export default function HRWorkflow() {
-  const { state, dispatch } = useWorkflowStore();
+  const vue = useVue(ACTEUR);
+  const utilisateurs = useUtilisateurs() ?? [];
+  const annotations = useAnnotations();
   const announce = useAnnounce();
   const formRef = useRef(null);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(VIDE);
   const [errors, setErrors] = useState({});
-  const [filter, setFilter] = useState("all");
+  const [erreurApi, setErreurApi] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [filtre, setFiltre] = useState("all");
   const [site, setSite] = useState(null);
-  const [selectedId, setSelectedId] = useState(state.requests[0]?.id);
-  const today = todayISO();
+  const [selectionId, setSelectionId] = useState(null);
 
-  const clearError = (key) =>
-    setErrors((prev) => {
-      if (!prev[key]) return prev;
-      const n = { ...prev };
-      delete n[key];
-      return n;
-    });
+  if (!vue) return null;
+  const aujourdhui = jourUTC();
+  const managers = utilisateurs.filter((u) => u.role === "MANAGER" && u.actif);
+  const demandes = vue.demandes;
+  const avecSite = demandes.map((d) => ({ ...d, site: siteDe(d, annotations) }));
+  const filtreCourant = FILTRES.find((f) => f.id === filtre);
+  const liste = avecSite.filter((d) => filtreCourant.match(d.statut) && (!site || d.site === site));
+  const selection = demandes.find((d) => d.id === selectionId) ?? liste[0] ?? demandes[0];
 
-  const set = (key) => (e) => {
-    const value = e.target.value;
-    setForm((f) => ({ ...f, [key]: value }));
-    clearError(key);
+  const bientot = demandes.filter((d) => {
+    const j = diffDays(aujourdhui, d.dateArrivee);
+    return j >= 0 && j <= 14 && d.statut !== "REFUSEE";
+  }).length;
+  const bloquees = demandes.filter((d) => d.statut === "EN_PAUSE" || d.statut === "REFUSEE").length;
+
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setForm((f) => ({ ...f, [k]: v }));
+    if (errors[k])
+      setErrors((prev) => {
+        const n = { ...prev };
+        delete n[k];
+        return n;
+      });
   };
 
-  function toggleAccess(a) {
-    setForm((f) => ({ ...f, accesses: f.accesses.includes(a) ? f.accesses.filter((x) => x !== a) : [...f.accesses, a] }));
-    clearError("accesses");
-  }
-
-  function submit(e) {
+  async function soumettre(e) {
     e.preventDefault();
-    const next = validate(form);
-    setErrors(next);
-    const keys = Object.keys(next);
-    if (keys.length) {
-      announce(`Le formulaire contient ${keys.length} erreur${keys.length > 1 ? "s" : ""}.`, "warn");
-      formRef.current.querySelector(`#rh-${keys[0]}`)?.focus();
+    setErreurApi("");
+    const suivant = valider(form);
+    setErrors(suivant);
+    const cles = Object.keys(suivant);
+    if (cles.length) {
+      announce(`Le formulaire contient ${cles.length} erreur${cles.length > 1 ? "s" : ""}.`, "warn");
+      formRef.current.querySelector(`#${P}${cles[0]}`)?.focus();
       return;
     }
-    const id = `ARR-${state.seq.arr + 1}`;
-    dispatch({ type: "request/create", data: { ...form, name: form.name.trim(), title: form.title.trim(), checklist: [] }, by: USERS.rh.name });
-    setForm(EMPTY);
-    setFilter("all");
-    setSite(null);
-    setSelectedId(id);
-    announce(`Arrivée ${id} soumise pour ${form.name.trim()} à ${siteById(form.site).city}. L’IT peut la vérifier.`);
+    setEnvoi(true);
+    try {
+      const demande = await agir((api) =>
+        api.creerDemande(ACTEUR, {
+          collaborateur: { prenom: form.prenom, nom: form.nom, email: form.email, poste: form.poste, service: form.service },
+          managerId: form.managerId,
+          dateArrivee: form.dateArrivee,
+        }),
+      );
+      annoter(demande.id, { site: form.site });
+      setForm(VIDE);
+      setFiltre("all");
+      setSite(null);
+      setSelectionId(demande.id);
+      announce(`Arrivée de ${nomComplet(demande.collaborateur)} envoyée à l’IT. Le manager est prévenu.`);
+    } catch (err) {
+      setErreurApi(err.message);
+      announce(`Demande refusée par le serveur : ${err.message}`, "warn");
+    } finally {
+      setEnvoi(false);
+    }
   }
-
-  const list = state.requests.filter((r) => matches(filter, r.status) && (!site || r.site === site));
-  const selected = state.requests.find((r) => r.id === selectedId) ?? state.requests[0];
-  const soon = state.requests.filter((r) => {
-    const d = diffDays(today, r.startDate);
-    return d >= 0 && d <= 14 && r.status !== "rejected";
-  }).length;
-  const blocked = state.requests.filter((r) => r.status === "paused" || r.status === "rejected").length;
 
   return (
     <ViewFrame
       index="01"
       kicker="Arrivée · Espace RH"
       title="Le premier jour commence ici."
-      intro="Une seule saisie lance tout le flux : l’IT prépare, le manager accueille."
+      intro="Une seule saisie lance tout le flux : l’IT prend en charge, valide, active ; le manager reçoit son récapitulatif."
       lede={
         <>
           <div className="figures">
-            <Figure value={soon}>arrivée{soon > 1 ? "s" : ""} dans les 14 prochains jours</Figure>
-            <Figure value={blocked} tone={blocked ? "block" : undefined}>
-              demande{blocked > 1 ? "s" : ""} bloquée{blocked > 1 ? "s" : ""}
+            <Figure value={bientot}>arrivée{bientot > 1 ? "s" : ""} dans les 14 prochains jours</Figure>
+            <Figure value={bloquees} tone={bloquees ? "block" : undefined}>
+              demande{bloquees > 1 ? "s" : ""} bloquée{bloquees > 1 ? "s" : ""}
             </Figure>
           </div>
           <h2 className="lede-label">Arrivées par site</h2>
-          <SiteMap items={state.requests} selected={site} onSelect={setSite} noun="arrivée" />
+          <SiteMap
+            items={avecSite.map((d) => ({ id: d.id, site: d.site, name: nomComplet(d.collaborateur), status: d.statut }))}
+            selected={site}
+            onSelect={setSite}
+            noun="arrivée"
+          />
         </>
       }
     >
-      <section className="sheet" aria-labelledby="hr-form-title">
+      <section className="sheet" aria-labelledby="rh-form-title">
         <header className="sheet-head">
           <span className="sheet-n" aria-hidden="true">
             A
           </span>
           <div>
-            <h2 id="hr-form-title">Soumettre une arrivée</h2>
+            <h2 id="rh-form-title">Soumettre une arrivée</h2>
             <p className="sheet-sub">
-              Prochain numéro <span className="mono">ARR-{state.seq.arr + 1}</span> · les champs marqués{" "}
-              <span aria-hidden="true">*</span>
+              Statut initial « Envoyée » · les champs marqués <span aria-hidden="true">*</span>
               <span className="sr-only">d’un astérisque</span> sont obligatoires.
             </p>
           </div>
         </header>
 
-        <form ref={formRef} onSubmit={submit} noValidate>
-          <ErrorSummary errors={errors} labels={LABELS} idPrefix="rh-" />
+        <form ref={formRef} onSubmit={soumettre} noValidate>
+          <ErrorSummary errors={errors} labels={LIBELLES} idPrefix={P} />
+          {erreurApi && (
+            <p className="error-summary" role="alert">
+              <Icon name="alert" size={16} /> {erreurApi}
+            </p>
+          )}
           <div className="fields">
-            <Field id="rh-name" label="Nom complet" required error={errors.name}>
-              <input {...fieldProps("rh-name", errors.name)} aria-required="true" autoComplete="off" placeholder="Ex. Camille Martin" value={form.name} onChange={set("name")} />
+            <Field id={`${P}prenom`} label="Prénom" required error={errors.prenom}>
+              <input {...fieldProps(`${P}prenom`, errors.prenom)} aria-required="true" autoComplete="off" value={form.prenom} onChange={set("prenom")} />
             </Field>
-            <Field id="rh-title" label="Poste" required error={errors.title}>
-              <input {...fieldProps("rh-title", errors.title)} aria-required="true" placeholder="Ex. Ingénieure projet" value={form.title} onChange={set("title")} />
+            <Field id={`${P}nom`} label="Nom" required error={errors.nom}>
+              <input {...fieldProps(`${P}nom`, errors.nom)} aria-required="true" autoComplete="off" value={form.nom} onChange={set("nom")} />
             </Field>
-            <Field id="rh-startDate" label="Date d’arrivée" required error={errors.startDate}>
-              <input {...fieldProps("rh-startDate", errors.startDate)} aria-required="true" type="date" min={today} value={form.startDate} onChange={set("startDate")} />
+            <Field id={`${P}email`} label="E-mail professionnel" required error={errors.email} className="full">
+              <input
+                {...fieldProps(`${P}email`, errors.email)}
+                aria-required="true"
+                type="email"
+                autoComplete="off"
+                placeholder="prenom.nom@flakt.example"
+                value={form.email}
+                onChange={set("email")}
+              />
             </Field>
-            <Field id="rh-site" label="Site d’arrivée">
-              <select {...fieldProps("rh-site")} value={form.site} onChange={set("site")}>
-                {SITES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.city} ({s.country}) · {utcOffset(s.tz)}
-                  </option>
-                ))}
-              </select>
+            <Field id={`${P}poste`} label="Poste" required error={errors.poste}>
+              <input {...fieldProps(`${P}poste`, errors.poste)} aria-required="true" placeholder="Ex. Ingénieure R&D" value={form.poste} onChange={set("poste")} />
             </Field>
-            <Field id="rh-managerId" label="Manager" required error={errors.managerId}>
-              <select {...fieldProps("rh-managerId", errors.managerId)} aria-required="true" value={form.managerId} onChange={set("managerId")}>
+            <Field id={`${P}service`} label="Service (optionnel)">
+              <input {...fieldProps(`${P}service`)} placeholder="Ex. Recherche" value={form.service} onChange={set("service")} />
+            </Field>
+            <Field id={`${P}managerId`} label="Manager" required error={errors.managerId}>
+              <select {...fieldProps(`${P}managerId`, errors.managerId)} aria-required="true" value={form.managerId} onChange={set("managerId")}>
                 <option value="">Sélectionner…</option>
-                {MANAGERS.map((m) => (
+                {managers.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} — {m.team}
+                    {nomComplet(m)}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field id="rh-equipment" label="Matériel requis">
-              <select {...fieldProps("rh-equipment")} value={form.equipment} onChange={set("equipment")}>
-                {EQUIPMENT.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
+            <Field id={`${P}dateArrivee`} label="Date d’arrivée" required error={errors.dateArrivee}>
+              <input
+                {...fieldProps(`${P}dateArrivee`, errors.dateArrivee)}
+                aria-required="true"
+                type="date"
+                min={aujourdhui}
+                value={form.dateArrivee}
+                onChange={set("dateArrivee")}
+              />
             </Field>
-            <Fieldset id="rh-accesses" legend="Accès à ouvrir" required error={errors.accesses} className="full">
-              <div className="chips">
-                {ACCESSES.map((a) => (
-                  <label key={a} className="chip-check">
-                    <input type="checkbox" checked={form.accesses.includes(a)} onChange={() => toggleAccess(a)} />
-                    <span>{a}</span>
+            <Fieldset id={`${P}site`} legend="Site d’arrivée" hint="Sert à la carte, au fuseau horaire et à la météo d’accueil (non transmis à l’API)." className="full">
+              <div className="radio-pills">
+                {SITES.map((s) => (
+                  <label key={s.id}>
+                    <input type="radio" name={`${P}site`} value={s.id} checked={form.site === s.id} onChange={set("site")} />
+                    <span>
+                      {s.city} <small className="mono">{utcOffset(s.tz)}</small>
+                    </span>
                   </label>
                 ))}
               </div>
             </Fieldset>
-            <Field id="rh-notes" label="Note pour l’IT (optionnel)" className="full" hint="Ex. double écran, logiciel spécifique.">
-              <textarea {...fieldProps("rh-notes", null, true)} rows={2} value={form.notes} onChange={set("notes")} />
-            </Field>
           </div>
           <div className="form-actions">
-            <button className="btn btn-primary" type="submit">
-              Lancer le flux <Icon name="arrowRight" size={16} />
+            <button className="btn btn-primary" type="submit" disabled={envoi}>
+              {envoi ? "Envoi…" : "Lancer le flux"} <Icon name="arrowRight" size={16} />
             </button>
             <button
               className="btn btn-ghost"
               type="button"
               onClick={() => {
-                setForm(EMPTY);
+                setForm(VIDE);
                 setErrors({});
+                setErreurApi("");
               }}
             >
               Effacer
@@ -212,13 +243,13 @@ export default function HRWorkflow() {
         </form>
       </section>
 
-      <section className="sheet" aria-labelledby="hr-track-title">
+      <section className="sheet" aria-labelledby="rh-track-title">
         <header className="sheet-head">
           <span className="sheet-n" aria-hidden="true">
             B
           </span>
           <div>
-            <h2 id="hr-track-title">Parcours en cours</h2>
+            <h2 id="rh-track-title">Parcours en cours</h2>
             <p className="sheet-sub">
               {site ? (
                 <>
@@ -235,47 +266,47 @@ export default function HRWorkflow() {
         </header>
 
         <div className="segmented" role="group" aria-label="Filtrer les demandes">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+          {FILTRES.map((f) => (
+            <button key={f.id} type="button" aria-pressed={filtre === f.id} onClick={() => setFiltre(f.id)}>
               {f.label}
-              <span className="seg-count">{state.requests.filter((r) => matches(f.id, r.status) && (!site || r.site === site)).length}</span>
+              <span className="seg-count">{avecSite.filter((d) => f.match(d.statut) && (!site || d.site === site)).length}</span>
             </button>
           ))}
         </div>
 
         <div className="split">
-          {list.length === 0 ? (
+          {liste.length === 0 ? (
             <p className="empty">Aucune demande pour ce filtre.</p>
           ) : (
             <ul className="req-list">
-              {list.map((r) => (
-                <li key={r.id}>
+              {liste.map((d) => (
+                <li key={d.id}>
                   <button
                     type="button"
-                    className={`req-row ${selected?.id === r.id ? "is-selected" : ""}`}
-                    aria-pressed={selected?.id === r.id}
-                    onClick={() => setSelectedId(r.id)}
+                    className={`req-row ${selection?.id === d.id ? "is-selected" : ""}`}
+                    aria-pressed={selection?.id === d.id}
+                    onClick={() => setSelectionId(d.id)}
                   >
                     <span className="req-main">
-                      <b>{r.name}</b>
+                      <b>{nomComplet(d.collaborateur)}</b>
                       <small>
-                        <span className="mono">{r.id}</span> · {siteById(r.site).city} · {relativeDays(diffDays(today, r.startDate))}
+                        {d.collaborateur.poste} · {siteById(d.site).city} · {relativeDays(diffDays(aujourdhui, d.dateArrivee))}
                       </small>
                     </span>
-                    <StatusBadge status={r.status} />
+                    <StatusBadge status={d.statut} imminent={d.depart?.rappelEnvoye} anonymise={d.anonymise} />
                   </button>
                 </li>
               ))}
             </ul>
           )}
 
-          {selected && (
+          {selection && (
             <div className="detail">
-              <h3 className="detail-title">{selected.name}</h3>
+              <h3 className="detail-title">{nomComplet(selection.collaborateur)}</h3>
               <p className="detail-sub">
-                {selected.title} · {siteById(selected.site).city} · {formatDate(selected.startDate)} · {managerById(selected.managerId)?.name}
+                {selection.collaborateur.email} · arrivée le {formatDate(selection.dateArrivee)}
               </p>
-              <RequestTimeline key={`${selected.id}-${selected.status}`} request={selected} />
+              <RequestTimeline key={`${selection.id}-${selection.statut}`} acteur={ACTEUR} demande={selection} />
             </div>
           )}
         </div>

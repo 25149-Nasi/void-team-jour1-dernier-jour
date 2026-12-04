@@ -48,3 +48,8 @@ export function relativeDays(n) {
   if (n === -1) return "hier";
   return n > 0 ? `dans ${n} jours` : `il y a ${-n} jours`;
 }
+
+/** Jour courant en UTC (« AAAA-MM-JJ »), comme le backend pour ses validations de dates. */
+export function jourUTC() {
+  return new Date().toISOString().slice(0, 10);
+}

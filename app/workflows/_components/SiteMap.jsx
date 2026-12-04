@@ -45,7 +45,7 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
         <ul className="map-nodes" aria-label="Sites">
           {SITES.map((s) => {
             const n = bySite(s.id).length;
-            const blocked = bySite(s.id).some((r) => r.status === "paused" || r.status === "rejected");
+            const blocked = bySite(s.id).some((r) => r.status === "EN_PAUSE" || r.status === "REFUSEE");
             const isSel = selected === s.id;
             return (
               <li key={s.id} style={{ left: `${s.x}%`, top: `${s.y}%` }} className={s.x > 70 ? "label-left" : ""}>

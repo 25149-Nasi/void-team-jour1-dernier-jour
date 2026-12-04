@@ -1,212 +1,189 @@
-import { useSyncExternalStore } from "react";
-import { makeSeed, MANAGERS, RETENTION, REMINDER_DAYS } from "./seed";
-import { addDays, diffDays, todayISO } from "./dates";
-import { makeLogin } from "./people";
+import { useEffect, useSyncExternalStore } from "react";
+import passerelle, { SOURCE } from "./passerelle";
+import { CLE_STOCKAGE, invaliderCache, reinitialiser } from "./backend-local";
+import {
+  CLE_ANNOTATIONS,
+  abonnerAnnotations,
+  instantaneAnnotations,
+  invaliderAnnotations,
+  reinitialiserAnnotations,
+} from "./annotations";
+import { ACTEURS, MANAGERS_DEMO } from "./contrat";
 
 /*
- * Store des workflows (membre 2) — données simulées côté navigateur.
+ * Store des workflows (membre 2).
  *
- * Point d'intégration backend (membre 1) : remplacer load() / persist()
- * et les actions de dispatch() par des appels API. Les composants
- * ne dépendent que de useWorkflowStore() et des actions ci-dessous.
+ * Cache par acteur des réponses de l'API (ou du backend simulé) :
+ *   vue(acteur)   → { demandes, notifications, erreur }   (GET /api/demandes + /api/notifications)
+ *   detail(id)    → demande + historique                  (GET /api/demandes/[id])
+ *   utilisateurs  → comptes                               (GET /api/utilisateurs)
+ * Après chaque action (agir), tout ce qui est en cache est rechargé.
  *
- * Côté serveur, l'instantané vaut null : la page pré-rendue n'affiche
- * qu'un squelette, puis l'état est chargé au premier rendu client
- * (pas de date ni de localStorage pendant le prérendu → pas d'écart d'hydratation).
+ * Côté serveur les instantanés valent null : la page pré-rendue affiche
+ * un squelette, les données sont chargées dans le navigateur.
  */
 
-const STORAGE_KEY = "flow-people-journey-v1";
-const now = () => new Date().toISOString();
+const vues = new Map(); // acteurId → { acteur, demandes, notifications, erreur }
+const details = new Map(); // `${acteurId}:${demandeId}` → { acteur, demande, erreur }
+let utilisateurs = null;
+const enCours = new Set();
+const ecouteurs = new Set();
 
-let state = null;
-const listeners = new Set();
+const emettre = () => ecouteurs.forEach((l) => l());
 
-function withLog(entity, label, by, detail) {
-  return { ...entity, history: [...entity.history, { at: now(), label, by, detail }] };
-}
-
-/** Dates clés d'un départ, calculées à partir du dernier jour et des options choisies. */
-export function departureSchedule({ lastDay, followDays, retention }) {
-  if (!lastDay) return null;
-  const closure = addDays(lastDay, RETENTION[retention].days);
-  return {
-    lastDay,
-    followEnd: addDays(lastDay, Number(followDays)),
-    reminder: addDays(closure, -REMINDER_DAYS),
-    closure,
-  };
-}
-
-/** planned → following → closing → closed */
-export function departurePhase(dep, today = todayISO()) {
-  if (dep.status === "closed") return "closed";
-  const s = departureSchedule(dep);
-  if (today >= s.reminder) return "closing";
-  if (today > dep.lastDay) return "following";
-  return "planned";
-}
-
-export function dueReminders(departures, today = todayISO()) {
-  return departures
-    .filter((d) => d.reminder && !d.reminderAck && departurePhase(d, today) === "closing")
-    .map((d) => ({ dep: d, daysLeft: diffDays(today, departureSchedule(d).closure) }));
-}
-
-function reducer(s, action) {
-  switch (action.type) {
-    case "request/create": {
-      const n = s.seq.arr + 1;
-      const req = {
-        id: `ARR-${n}`,
-        ...action.data,
-        status: "pending_it",
-        createdAt: now(),
-        history: [{ at: now(), label: "Demande RH créée", by: action.by }],
-      };
-      return { ...s, seq: { ...s.seq, arr: n }, requests: [req, ...s.requests] };
-    }
-
-    case "request/it": {
-      const { id, decision, reason, by } = action;
-      return {
-        ...s,
-        requests: s.requests.map((r) => {
-          if (r.id !== id) return r;
-          switch (decision) {
-            case "approve": {
-              const login = makeLogin(r.name);
-              return withLog(
-                { ...r, status: "pending_manager", login, email: `${login}@flaktgroup.com`, reason: null },
-                "Validée par l’IT · compte créé",
-                by,
-              );
-            }
-            case "pause":
-              return withLog({ ...r, status: "paused", reason }, "Mise en pause par l’IT", by, reason);
-            case "reject":
-              return withLog({ ...r, status: "rejected", reason }, "Refusée par l’IT", by, reason);
-            case "resume":
-              return withLog({ ...r, status: "pending_it", reason: null }, "Reprise du traitement par l’IT", by);
-            default:
-              return r;
-          }
-        }),
-      };
-    }
-
-    case "request/checklist":
-      return {
-        ...s,
-        requests: s.requests.map((r) => {
-          if (r.id !== action.id) return r;
-          const list = r.checklist ?? [];
-          return { ...r, checklist: list.includes(action.item) ? list.filter((x) => x !== action.item) : [...list, action.item] };
-        }),
-      };
-
-    case "request/confirm":
-      return {
-        ...s,
-        requests: s.requests.map((r) =>
-          r.id === action.id
-            ? withLog({ ...r, status: "confirmed", managerNote: action.note }, "Récapitulatif confirmé par le manager", action.by, action.note || undefined)
-            : r,
-        ),
-      };
-
-    case "departure/create": {
-      const n = s.seq.dep + 1;
-      const dep = {
-        id: `DEP-${n}`,
-        ...action.data,
-        reminderAck: false,
-        status: "active",
-        createdAt: now(),
-        history: [{ at: now(), label: "Départ planifié", by: action.by }],
-      };
-      return { ...s, seq: { ...s.seq, dep: n }, departures: [dep, ...s.departures] };
-    }
-
-    case "departure/update":
-      return {
-        ...s,
-        departures: s.departures.map((d) => (d.id === action.id ? withLog({ ...d, ...action.patch }, action.label, action.by) : d)),
-      };
-
-    case "ui/manager":
-      return { ...s, managerId: action.id };
-
-    case "reset":
-      return { ...makeSeed(), managerId: s.managerId };
-
-    default:
-      return s;
+function surStockage(e) {
+  if (e.key === CLE_STOCKAGE) {
+    invaliderCache();
+    rafraichir();
+  } else if (e.key === CLE_ANNOTATIONS) {
+    invaliderAnnotations();
+  } else if (e.key === CLE_MANAGER) {
+    emettre();
   }
 }
 
-function freshState() {
-  return { ...makeSeed(), managerId: MANAGERS[0].id };
-}
-
-function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    /* stockage indisponible ou corrompu : données de démonstration */
-  }
-  return freshState();
-}
-
-function persist() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    /* ignore */
-  }
-}
-
-function emit() {
-  listeners.forEach((l) => l());
-}
-
-/** Synchronise les onglets : RH dans l'un, IT dans l'autre. */
-function onStorage(e) {
-  if (e.key !== STORAGE_KEY) return;
-  try {
-    state = e.newValue ? JSON.parse(e.newValue) : freshState();
-    emit();
-  } catch {
-    /* ignore */
-  }
-}
-
-function subscribe(listener) {
-  listeners.add(listener);
-  if (listeners.size === 1) window.addEventListener("storage", onStorage);
+function abonner(l) {
+  ecouteurs.add(l);
+  if (ecouteurs.size === 1) window.addEventListener("storage", surStockage);
   return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+    ecouteurs.delete(l);
+    if (ecouteurs.size === 0) window.removeEventListener("storage", surStockage);
   };
 }
 
-function getSnapshot() {
-  if (state === null) state = load();
-  return state;
+/* ---------- Chargements ---------- */
+
+async function charger(cle, fn) {
+  if (enCours.has(cle)) return;
+  enCours.add(cle);
+  try {
+    await fn();
+  } finally {
+    enCours.delete(cle);
+    emettre();
+  }
 }
 
-function getServerSnapshot() {
-  return null;
+function chargerVue(acteur) {
+  return charger(`vue:${acteur.id}`, async () => {
+    try {
+      const [demandes, notifications] = await Promise.all([passerelle.listerDemandes(acteur), passerelle.listerNotifications(acteur)]);
+      vues.set(acteur.id, { acteur, demandes, notifications, erreur: null });
+    } catch (e) {
+      vues.set(acteur.id, { acteur, demandes: [], notifications: [], erreur: e.message });
+    }
+  });
 }
 
-export function dispatch(action) {
-  state = reducer(getSnapshot(), action);
-  persist();
-  emit();
+function chargerDetail(acteur, id) {
+  const cle = `${acteur.id}:${id}`;
+  return charger(`detail:${cle}`, async () => {
+    try {
+      details.set(cle, { acteur, demande: await passerelle.obtenirDemande(acteur, id), erreur: null });
+    } catch (e) {
+      details.set(cle, { acteur, demande: null, erreur: e.message });
+    }
+  });
 }
 
-/** État des workflows (null tant que le navigateur n'a pas hydraté). */
-export function useWorkflowStore() {
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  return { state: snapshot, dispatch };
+function chargerUtilisateurs() {
+  return charger("utilisateurs", async () => {
+    try {
+      utilisateurs = await passerelle.listerUtilisateurs(ACTEURS.rh);
+    } catch {
+      utilisateurs = [];
+    }
+  });
 }
+
+/** Recharge tout ce qui est en cache (après une action ou un changement dans un autre onglet). */
+export async function rafraichir() {
+  const aRecharger = [...vues.values()].map((v) => chargerVue(v.acteur));
+  const detailsARecharger = [...details.entries()].map(([, d]) => d);
+  details.clear();
+  await Promise.all([
+    ...aRecharger,
+    ...detailsARecharger.filter((d) => d.demande).map((d) => chargerDetail(d.acteur, d.demande.id)),
+    chargerUtilisateurs(),
+  ]);
+}
+
+/**
+ * Exécute une action métier puis rafraîchit le cache.
+ *   await agir((api) => api.changerStatut(ACTEURS.it, id, { nouveauStatut: "VALIDEE" }))
+ * Les erreurs de l'API ({ erreur }) remontent avec leur message.
+ */
+export async function agir(operation) {
+  const resultat = await operation(passerelle);
+  await rafraichir();
+  return resultat;
+}
+
+export async function reinitialiserDemo() {
+  if (SOURCE === "api") passerelle.reinitialiser();
+  reinitialiser();
+  reinitialiserAnnotations();
+  await rafraichir();
+}
+
+/* ---------- Hooks ---------- */
+
+export function useVue(acteur) {
+  const instantane = useSyncExternalStore(abonner, () => vues.get(acteur.id) ?? null, () => null);
+  useEffect(() => {
+    if (!vues.has(acteur.id)) chargerVue(acteur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acteur.id, acteur.role]);
+  return instantane;
+}
+
+export function useDetail(acteur, id) {
+  const cle = `${acteur.id}:${id}`;
+  const instantane = useSyncExternalStore(abonner, () => (id ? details.get(cle) ?? null : null), () => null);
+  useEffect(() => {
+    if (id && !details.has(cle)) chargerDetail(acteur, id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle]);
+  return instantane;
+}
+
+export function useUtilisateurs() {
+  const instantane = useSyncExternalStore(abonner, () => utilisateurs, () => null);
+  useEffect(() => {
+    if (utilisateurs === null) chargerUtilisateurs();
+  }, []);
+  return instantane;
+}
+
+export function useAnnotations() {
+  return useSyncExternalStore(abonnerAnnotations, instantaneAnnotations, () => null);
+}
+
+/* ---------- Manager consulté (préférence locale) ---------- */
+
+const CLE_MANAGER = "flow-manager-courant";
+
+function lireManager() {
+  try {
+    const id = localStorage.getItem(CLE_MANAGER);
+    if (MANAGERS_DEMO.includes(id)) return id;
+  } catch {
+    /* ignore */
+  }
+  return MANAGERS_DEMO[0];
+}
+
+export function useManagerCourant() {
+  const id = useSyncExternalStore(abonner, lireManager, () => MANAGERS_DEMO[0]);
+  const changer = (nouveau) => {
+    try {
+      localStorage.setItem(CLE_MANAGER, nouveau);
+    } catch {
+      /* ignore */
+    }
+    emettre();
+  };
+  return [id, changer];
+}
+
+export { SOURCE };

@@ -1,58 +1,92 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { PAUSE_REASONS, REJECT_REASONS } from "../_lib/seed";
+import { MOTIF_MATERIEL_INDISPONIBLE, nomComplet } from "../_lib/contrat";
+import { MOTIFS_PAUSE, MOTIFS_REFUS } from "../_lib/seed";
 import Field, { fieldProps } from "./Field";
 import Icon from "./Icon";
+
+const AUTRE = "__autre";
 
 const COPY = {
   pause: {
     title: "Mettre la demande en pause",
-    intro: "Le motif sera visible par les RH dans le suivi du parcours.",
-    reasons: PAUSE_REASONS,
+    intro: "Le motif est enregistré dans l’historique et notifié aux RH et au manager.",
+    motifs: [{ value: MOTIF_MATERIEL_INDISPONIBLE, label: "Matériel indisponible (demande d’investissement)" }, ...MOTIFS_PAUSE.map((m) => ({ value: m, label: m }))],
     confirm: "Mettre en pause",
   },
   reject: {
     title: "Refuser la demande",
-    intro: "Le refus clôt la demande. Les RH devront en créer une nouvelle si nécessaire.",
-    reasons: REJECT_REASONS,
+    intro: "Le refus clôt la demande (aucune transition possible ensuite). Les RH devront en créer une nouvelle si besoin.",
+    motifs: MOTIFS_REFUS.map((m) => ({ value: m, label: m })),
     confirm: "Refuser la demande",
   },
 };
 
 /**
- * Dialogue modal natif (<dialog>) : focus piégé, Échap pour annuler,
- * focus restitué au déclencheur à la fermeture.
+ * Dialogue modal natif : motif obligatoire (pause / refus), avec demande
+ * d'investissement pour MATERIEL_INDISPONIBLE (contrat API.md).
+ * onConfirm(corps) reçoit le corps à envoyer à POST /api/demandes/[id]/statut, sans nouveauStatut.
+ * Renvoie une promesse : en cas d'erreur API, le message s'affiche dans le dialogue.
  */
-export default function ReasonDialog({ mode, request, onCancel, onConfirm }) {
+export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
   const ref = useRef(null);
   const titleId = useId();
-  const [category, setCategory] = useState("");
-  const [details, setDetails] = useState("");
+  const [choix, setChoix] = useState("");
+  const [texte, setTexte] = useState("");
+  const [inv, setInv] = useState({ materiel: "", quantite: "1", montantEstime: "", justification: "" });
   const [errors, setErrors] = useState({});
+  const [erreurApi, setErreurApi] = useState("");
+  const [envoi, setEnvoi] = useState(false);
   const copy = COPY[mode];
+  const materiel = choix === MOTIF_MATERIEL_INDISPONIBLE;
 
   useEffect(() => {
     const dialog = ref.current;
-    const trigger = document.activeElement;
+    const declencheur = document.activeElement;
     dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      if (declencheur instanceof HTMLElement && declencheur.isConnected) declencheur.focus();
     };
   }, []);
 
-  function submit(e) {
+  const majInv = (k) => (e) => setInv((v) => ({ ...v, [k]: e.target.value }));
+
+  async function submit(e) {
     e.preventDefault();
     const next = {};
-    if (!category) next["reason-category"] = "Choisissez un motif.";
-    if (category === "Autre" && details.trim().length < 5) next["reason-details"] = "Précisez le motif (5 caractères minimum).";
+    if (!choix) next["flow-motif"] = "Choisissez un motif.";
+    if (choix === AUTRE && texte.trim().length < 3) next["flow-motif-texte"] = "Précisez le motif.";
+    if (materiel) {
+      if (!inv.materiel.trim()) next["flow-inv-materiel"] = "Indiquez le matériel manquant.";
+      if (!/^[1-9]\d*$/.test(inv.quantite)) next["flow-inv-quantite"] = "Entier supérieur ou égal à 1.";
+      if (inv.montantEstime && !(Number(inv.montantEstime) >= 0)) next["flow-inv-montant"] = "Montant positif en euros.";
+    }
     setErrors(next);
     if (Object.keys(next).length) {
       ref.current.querySelector(`#${Object.keys(next)[0]}`)?.focus();
       return;
     }
-    onConfirm(details.trim() ? `${category} — ${details.trim()}` : category);
+    const corps = materiel
+      ? {
+          motif: MOTIF_MATERIEL_INDISPONIBLE,
+          demandeInvestissement: {
+            materiel: inv.materiel.trim(),
+            quantite: Number(inv.quantite),
+            ...(inv.montantEstime !== "" && { montantEstime: Number(inv.montantEstime) }),
+            ...(inv.justification.trim() && { justification: inv.justification.trim() }),
+          },
+        }
+      : { motif: choix === AUTRE ? texte.trim() : texte.trim() ? `${choix} — ${texte.trim()}` : choix };
+    setEnvoi(true);
+    setErreurApi("");
+    try {
+      await onConfirm(corps);
+    } catch (err) {
+      setErreurApi(err.message);
+      setEnvoi(false);
+    }
   }
 
   return (
@@ -73,47 +107,73 @@ export default function ReasonDialog({ mode, request, onCancel, onConfirm }) {
           <div>
             <h2 id={titleId}>{copy.title}</h2>
             <p>
-              {request.id} · {request.name}
+              {nomComplet(demande.collaborateur)} · {demande.collaborateur.poste}
             </p>
           </div>
         </header>
         <p className="dialog-intro">{copy.intro}</p>
 
-        <Field id="reason-category" label="Motif" required error={errors["reason-category"]}>
-          <select
-            {...fieldProps("reason-category", errors["reason-category"])}
-            aria-required="true"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
+        {erreurApi && (
+          <p className="error" role="alert">
+            <Icon name="alert" size={14} /> {erreurApi}
+          </p>
+        )}
+
+        <Field id="flow-motif" label="Motif" required error={errors["flow-motif"]}>
+          <select {...fieldProps("flow-motif", errors["flow-motif"])} aria-required="true" value={choix} onChange={(e) => setChoix(e.target.value)}>
             <option value="">Sélectionner un motif…</option>
-            {copy.reasons.map((r) => (
-              <option key={r}>{r}</option>
+            {copy.motifs.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
             ))}
+            <option value={AUTRE}>Autre motif…</option>
           </select>
         </Field>
 
-        <Field
-          id="reason-details"
-          label={category === "Autre" ? "Précisions" : "Précisions (optionnel)"}
-          required={category === "Autre"}
-          hint="Ex. date de livraison prévue, information attendue…"
-          error={errors["reason-details"]}
-        >
-          <textarea
-            {...fieldProps("reason-details", errors["reason-details"], true)}
-            rows={3}
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
-          />
-        </Field>
+        {materiel ? (
+          <fieldset className="fieldset invest-fields">
+            <legend>Demande d’investissement</legend>
+            <div className="fields">
+              <Field id="flow-inv-materiel" label="Matériel" required error={errors["flow-inv-materiel"]} className="full">
+                <input
+                  {...fieldProps("flow-inv-materiel", errors["flow-inv-materiel"])}
+                  aria-required="true"
+                  placeholder="Ex. Ordinateur portable"
+                  value={inv.materiel}
+                  onChange={majInv("materiel")}
+                />
+              </Field>
+              <Field id="flow-inv-quantite" label="Quantité" required error={errors["flow-inv-quantite"]}>
+                <input {...fieldProps("flow-inv-quantite", errors["flow-inv-quantite"])} inputMode="numeric" value={inv.quantite} onChange={majInv("quantite")} />
+              </Field>
+              <Field id="flow-inv-montant" label="Montant estimé (€, optionnel)" error={errors["flow-inv-montant"]}>
+                <input {...fieldProps("flow-inv-montant", errors["flow-inv-montant"])} inputMode="decimal" value={inv.montantEstime} onChange={majInv("montantEstime")} />
+              </Field>
+              <Field id="flow-inv-justif" label="Justification (optionnel)" className="full">
+                <input {...fieldProps("flow-inv-justif")} placeholder="Ex. Plus de portable en stock" value={inv.justification} onChange={majInv("justification")} />
+              </Field>
+            </div>
+            <p className="hint">L’administration reçoit la demande d’investissement en notification.</p>
+          </fieldset>
+        ) : (
+          <Field
+            id="flow-motif-texte"
+            label={choix === AUTRE ? "Motif" : "Précisions (optionnel)"}
+            required={choix === AUTRE}
+            hint="Ex. date de livraison prévue, information attendue…"
+            error={errors["flow-motif-texte"]}
+          >
+            <textarea {...fieldProps("flow-motif-texte", errors["flow-motif-texte"], true)} rows={3} value={texte} onChange={(e) => setTexte(e.target.value)} />
+          </Field>
+        )}
 
         <div className="dialog-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Annuler
           </button>
-          <button type="submit" className={`btn ${mode === "reject" ? "btn-danger" : "btn-warn"}`}>
-            {copy.confirm}
+          <button type="submit" className="btn btn-danger" disabled={envoi}>
+            {envoi ? "Envoi…" : copy.confirm}
           </button>
         </div>
       </form>
