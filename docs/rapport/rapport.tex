@@ -157,7 +157,7 @@ départ, des données personnelles conservées sans limite de durée.
         \code{prenom.nom}) et la demande passe \textbf{Compte actif}. Un
         récapitulatif (identifiant, accès accordés, matériel remis, prochaines
         étapes) est envoyé au manager, aux RH et à l'employé, qui dispose d'un
-        guide de prise en main en six étapes.
+        guide de prise en main en cinq étapes.
   \item \textbf{Départ} : le RH ou le manager programme la date de fermeture,
         la durée de conservation des données et le suivi de la boîte mail. Sept
         jours avant, un rappel automatique part à l'IT et au manager.
@@ -240,7 +240,7 @@ branche \code{membre2-frontend-workflows}, qui n'est pas encore fusionnée dans
     \midrule
     EX-01 Arrivée & \code{POST /api/demandes} (formulaire RH avec pays et besoin matériel), \code{PATCH /api/demandes/[id]/materiel}, pause avec motif et demande d'investissement, reprise, validation, refus & \checkmark & \acompleter \\
     EX-02 Suivi & \code{GET /api/demandes} et \code{GET /api/demandes/[id]} avec l'historique complet ; notification \code{CHANGEMENT\_STATUT} à chaque étape & \checkmark & \acompleter \\
-    EX-03 Activation & Objet \code{recapitulatif} notifié au manager, aux RH et à l'employé ; guide en six étapes (\code{GET}/\code{PATCH /api/guide}) & \checkmark & \acompleter \\
+    EX-03 Activation & Objet \code{recapitulatif} notifié au manager, aux RH et à l'employé ; guide en cinq étapes (\code{GET}/\code{PATCH /api/guide}) & \checkmark & \acompleter \\
     EX-04 Départ et RGPD & Date de fermeture, conservation \code{STANDARD} (30 j) ou \code{LONGUE} (90 j), suivi de la boîte mail, rappel J-7, fermeture et anonymisation automatiques (\code{POST /api/taches/echeances}) & \checkmark & \acompleter \\
     EX-05 Accessibilité & Libellés et annonces \code{aria-live} produits par l'API ; lien d'évitement, \code{aria-pressed}, focus visible dans le panneau de démo & \checkmark & \acompleter \\
     EX-06 Justification & Section \og Nos choix de conception \fg{} du \code{README.md} ; section~\ref{sec:choix} de ce rapport & -- & \checkmark \\
@@ -269,8 +269,8 @@ le vrai statut :
         pause : matériel indisponible, une demande d'achat est lancée. \fg{} ;
   \item \code{libelleAncienStatut} et \code{libelleNouveauStatut} dans
         l'historique ;
-  \item pour le guide : \og Étape 2 sur 6 : Sécuriser son compte \fg{} et
-        une annonce de progression (\og 3 étapes terminées sur 6 \fg{}).
+  \item pour le guide : \og Étape 2 sur 5 : Accéder à son profil \fg{} et
+        une annonce de progression (\og 3 étapes terminées sur 5 \fg{}).
 \end{itemize}
 
 L'annonce s'adapte à la personne qui lit : l'employé lit \og Votre

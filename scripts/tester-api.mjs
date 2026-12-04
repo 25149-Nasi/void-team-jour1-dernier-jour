@@ -129,14 +129,18 @@ await verifier(
   200,
   (d) => d.some((b) => b.libelleEtatBoiteMail === "Active" && b.libelleStatut === "Départ programmé" && b.annonce.includes("puis sera suivie par Julie Durand")),
 );
+const ORDRE_GUIDE = ["dashboard", "profil", "demandes", "notifications", "fonctionnalites"];
 await verifier(
-  "guide (Lucas, 2/6) : libellés d'étapes, annonces des étapes terminées et du guide",
+  "guide (Lucas, 2/5) : 5 étapes dans l'ordre, libellés, annonces des étapes terminées et du guide",
   appel("GET", "/api/guide", EMPLOYE),
   200,
-  (d) => d.etapes[0].libelle === "Étape 1 sur 6 : Se connecter pour la première fois" &&
-    d.etapes[0].annonce === "Étape terminée : Se connecter pour la première fois." &&
+  (d) => d.etapes.map((e) => e.id).join(",") === ORDRE_GUIDE.join(",") &&
+    d.etapes.every((e, i) => e.ordre === i + 1 && e.titre && e.description && e.libelle === `Étape ${i + 1} sur 5 : ${e.titre}`) &&
+    d.etapes[0].libelle === "Étape 1 sur 5 : Utiliser le tableau de bord" &&
+    d.etapes[0].annonce === "Étape terminée : Utiliser le tableau de bord." &&
     d.etapes[2].annonce === null &&
-    d.annonce === "Guide de prise en main : 2 étapes terminées sur 6." && d.progression.texte === "2 étapes terminées sur 6",
+    d.annonce === "Guide de prise en main : 2 étapes terminées sur 5." &&
+    d.progression.texte === "2 étapes terminées sur 5" && d.progression.pourcentage === 40,
 );
 
 /* ---------- Création (EX-01 : nom, poste, pays, manager, besoin matériel) ---------- */
@@ -231,29 +235,48 @@ await verifier("l'employé voit sa demande et son récapitulatif", appel("GET", 
 /* ---------- Guide de prise en main (EX-03) ---------- */
 console.log("— Guide de prise en main");
 const guide = (qui, methode = "GET", corps, requete = "") => appel(methode, `/api/guide${requete}`, qui, corps);
-await verifier("GET /api/guide (employé) → 6 étapes, 0 %", guide(employeTest), 200, (d) => d.etapes.length === 6 && d.progression.pourcentage === 0 && d.demandeId === id);
+await verifier("GET /api/guide (employé) → 5 étapes, 0 %", guide(employeTest), 200, (d) => d.etapes.length === 5 && d.progression.total === 5 && d.progression.pourcentage === 0 && d.demandeId === id);
 await verifier("PATCH étape inconnue → 400", guide(employeTest, "PATCH", { etapeId: "inconnue" }), 400);
-await verifier("PATCH terminee non booléen → 400", guide(employeTest, "PATCH", { etapeId: "securite", terminee: "oui" }), 400);
-await verifier("PATCH par le MANAGER → 403", guide(MANAGER, "PATCH", { etapeId: "securite" }, `?demandeId=${id}`), 403);
+await verifier("PATCH terminee non booléen → 400", guide(employeTest, "PATCH", { etapeId: "profil", terminee: "oui" }), 400);
+await verifier("PATCH par le MANAGER → 403", guide(MANAGER, "PATCH", { etapeId: "profil" }, `?demandeId=${id}`), 403);
 await verifier(
-  "PATCH étape securite → 1/6 + annonce aria-live",
-  guide(employeTest, "PATCH", { etapeId: "securite" }),
+  "PATCH étape profil → 1/5 + annonce aria-live",
+  guide(employeTest, "PATCH", { etapeId: "profil" }),
   200,
-  (d) => d.progression.terminees === 1 && d.etapes.find((e) => e.id === "securite").annonce === "Étape terminée : Sécuriser son compte." &&
-    d.annonce === "Étape « Sécuriser son compte » terminée. 1 étape terminée sur 6.",
+  (d) => d.progression.terminees === 1 && d.progression.pourcentage === 20 &&
+    d.etapes.find((e) => e.id === "profil").annonce === "Étape terminée : Accéder à son profil." &&
+    d.annonce === "Étape « Accéder à son profil » terminée. 1 étape terminée sur 5.",
 );
-await verifier("PATCH securite terminee=false → 0/6", guide(employeTest, "PATCH", { etapeId: "securite", terminee: false }), 200, (d) => d.progression.terminees === 0);
+await verifier("PATCH profil terminee=false → 0/5 + annonce", guide(employeTest, "PATCH", { etapeId: "profil", terminee: false }), 200, (d) => d.progression.terminees === 0 && d.annonce === "Étape « Accéder à son profil » marquée comme non terminée. 0 étape terminée sur 5.");
+await verifier("PATCH ancienne étape (securite) → 400", guide(employeTest, "PATCH", { etapeId: "securite" }), 400);
 await verifier("GET guide par le MANAGER sans demandeId → 400", guide(MANAGER), 400);
-await verifier("GET guide par le MANAGER avec demandeId → 200", guide(MANAGER, "GET", undefined, `?demandeId=${id}`), 200, (d) => d.etapes.length === 6);
+await verifier("GET guide par le MANAGER avec demandeId → 200", guide(MANAGER, "GET", undefined, `?demandeId=${id}`), 200, (d) => d.etapes.length === 5);
 await verifier("GET guide par MANAGER2 (autre équipe) → 404", guide(MANAGER2, "GET", undefined, `?demandeId=${id}`), 404);
 const enAttente = (await appel("GET", "/api/demandes?statut=ENVOYEE", ADMIN)).donnees[0].id;
 await verifier("GET guide d'une demande pas encore activée → 409", guide(ADMIN, "GET", undefined, `?demandeId=${enAttente}`), 409);
-let dernier;
-for (const etapeId of ["premiere-connexion", "securite", "messagerie", "materiel", "espace", "manager"]) {
-  dernier = await appel("PATCH", "/api/guide", employeTest, { etapeId });
+const notificationsGuideTermine = async () =>
+  (await appel("GET", "/api/notifications", MANAGER)).donnees.filter((n) => n.type === "GUIDE_TERMINE" && n.demandeId === id).length;
+await verifier("le manager n'est pas prévenu avant la fin du guide", Promise.resolve({ status: 200, donnees: await notificationsGuideTermine() }), 200, (n) => n === 0);
+for (const [index, etapeId] of ORDRE_GUIDE.entries()) {
+  const n = index + 1;
+  await verifier(
+    `PATCH ${etapeId} → ${n}/5 (${n * 20} %)`,
+    guide(employeTest, "PATCH", { etapeId }),
+    200,
+    (d) => d.progression.terminees === n && d.progression.total === 5 && d.progression.pourcentage === n * 20 && d.termine === (n === 5),
+  );
 }
-await verifier("toutes les étapes terminées → guide terminé", Promise.resolve(dernier), 200, (d) => d.termine && d.progression.pourcentage === 100 && d.termineLe && d.annonce === "Bravo, vous avez terminé votre guide de prise en main !");
-await verifier("le manager est prévenu que le guide est terminé", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "GUIDE_TERMINE" && n.demandeId === id));
+await verifier(
+  "5/5 → guide terminé à 100 %",
+  guide(employeTest),
+  200,
+  (d) => d.termine && d.progression.pourcentage === 100 && d.progression.texte === "5 étapes terminées sur 5" && d.termineLe &&
+    d.etapes.every((e) => e.terminee) && d.annonce === "Bravo, vous avez terminé votre guide de prise en main !",
+);
+await verifier("le manager est prévenu que le guide est terminé", appel("GET", "/api/notifications", MANAGER), 200, (d) => d.some((n) => n.type === "GUIDE_TERMINE" && n.demandeId === id && n.message.includes("a terminé son guide")));
+await guide(employeTest, "PATCH", { etapeId: "fonctionnalites", terminee: false });
+await guide(employeTest, "PATCH", { etapeId: "fonctionnalites" });
+await verifier("décocher puis recocher : le manager n'est prévenu qu'une fois", Promise.resolve({ status: 200, donnees: await notificationsGuideTermine() }), 200, (n) => n === 1);
 
 /* ---------- Départ et boîte mail (EX-04) ---------- */
 console.log("— Départ et boîte mail");

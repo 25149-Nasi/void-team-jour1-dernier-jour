@@ -34,7 +34,7 @@ Dans les deux cas, les données de départ viennent de `data/db.seed.json` (vers
 | `u-manager`  | MANAGER  | Julie Durand (équipe : Emma, Nicolas, Léa, Lucas)       |
 | `u-manager2` | MANAGER  | Thomas Leroy (équipe : Chloé)                           |
 | `u-admin`    | ADMIN    | Alex Admin                                              |
-| `u-employe`  | EMPLOYE  | Lucas Petit (ACTIF, récapitulatif, guide commencé 2/6)  |
+| `u-employe`  | EMPLOYE  | Lucas Petit (ACTIF, récapitulatif, guide commencé 2/5)  |
 
 Demandes de démo : Emma (ENVOYEE), Nicolas (EN_PAUSE, ordinateur indisponible, demande d'achat), Chloé (REFUSEE), Léa (DEPART_PROGRAMME, boîte mail suivie par le manager), Lucas (ACTIF).
 
@@ -72,9 +72,9 @@ Ces champs sont **calculés à chaque réponse et jamais stockés**. Ils suivent
 | Chaque **Demande**                   | `annonce`                | `"Votre demande est en pause : matériel indisponible, une demande d'achat est lancée."` |
 | Chaque entrée d'**historique**       | `libelleAncienStatut`, `libelleNouveauStatut` | `null` → `"Envoyée"`, `"En cours"` → `"En pause"`        |
 | Chaque **boîte mail** (`/api/boites-mail`) | `libelleStatut`, `libelleEtatBoiteMail`, `annonce` | `"Suivie"`, `"La boîte mail de Léa Fontaine est suivie par Julie Durand jusqu'au 6 février 2027."` |
-| Chaque **étape du guide**            | `libelle`                | `"Étape 2 sur 6 : Sécuriser son compte"`                                 |
+| Chaque **étape du guide**            | `libelle`                | `"Étape 2 sur 5 : Accéder à son profil"`                                 |
 | Chaque **étape du guide**            | `annonce`                | `"Étape terminée : Sécuriser son compte."` (`null` si pas terminée)      |
-| Le **guide**                         | `annonce`, `progression.texte` | `"Étape « Sécuriser son compte » terminée. 3 étapes terminées sur 6."` |
+| Le **guide**                         | `annonce`, `progression.texte` | `"Étape « Accéder à son profil » terminée. 3 étapes terminées sur 5."` |
 
 **L'annonce s'adapte à la personne qui lit :**
 - l'employé lit « Votre compte… » et « Votre demande… » ;
@@ -422,15 +422,15 @@ Réponse `200` : la demande mise à jour et l'entrée d'historique créée :
 {
   "demandeId": "1b7c…",
   "etapes": [
-    { "id": "premiere-connexion", "titre": "Se connecter pour la première fois", "description": "Connectez-vous avec l'identifiant indiqué dans votre récapitulatif, puis changez votre mot de passe temporaire.", "ordre": 1,
-      "libelle": "Étape 1 sur 6 : Se connecter pour la première fois", "terminee": true, "termineeLe": "2026-12-03T11:05:00.000Z", "annonce": "Étape terminée : Se connecter pour la première fois." },
-    { "id": "securite", "titre": "Sécuriser son compte", "description": "Activez la double authentification sur votre téléphone.", "ordre": 2,
-      "libelle": "Étape 2 sur 6 : Sécuriser son compte", "terminee": false, "termineeLe": null, "annonce": null }
+    { "id": "dashboard", "titre": "Utiliser le tableau de bord", "description": "Le tableau de bord, en haut de votre espace, résume votre situation…", "ordre": 1,
+      "libelle": "Étape 1 sur 5 : Utiliser le tableau de bord", "terminee": true, "termineeLe": "2026-12-03T11:05:00.000Z", "annonce": "Étape terminée : Utiliser le tableau de bord." },
+    { "id": "profil", "titre": "Accéder à son profil", "description": "La zone « Mon profil » rassemble vos informations…", "ordre": 2,
+      "libelle": "Étape 2 sur 5 : Accéder à son profil", "terminee": false, "termineeLe": null, "annonce": null }
   ],
-  "progression": { "terminees": 1, "total": 6, "pourcentage": 17, "texte": "1 étape terminée sur 6" },
+  "progression": { "terminees": 1, "total": 5, "pourcentage": 20, "texte": "1 étape terminée sur 5" },
   "termine": false,
   "termineLe": null,
-  "annonce": "Guide de prise en main : 1 étape terminée sur 6."
+  "annonce": "Guide de prise en main : 1 étape terminée sur 5."
 }
 ```
 
@@ -438,24 +438,34 @@ Valeurs de l'**`annonce` du guide** :
 
 | Situation                          | `annonce`                                                         |
 | ---------------------------------- | ----------------------------------------------------------------- |
-| `GET`                              | « Guide de prise en main : 2 étapes terminées sur 6. »            |
-| `PATCH`, étape terminée            | « Étape « Sécuriser son compte » terminée. 3 étapes terminées sur 6. » |
-| `PATCH`, étape décochée            | « Étape « Sécuriser son compte » marquée comme non terminée. 2 étapes terminées sur 6. » |
+| `GET`                              | « Guide de prise en main : 2 étapes terminées sur 5. »            |
+| `PATCH`, étape terminée            | « Étape « Accéder à son profil » terminée. 3 étapes terminées sur 5. » |
+| `PATCH`, étape décochée            | « Étape « Accéder à son profil » marquée comme non terminée. 2 étapes terminées sur 5. » |
 | Toutes les étapes terminées        | « Bravo, vous avez terminé votre guide de prise en main ! »       |
 
-Les 6 étapes ont pour ids : `premiere-connexion`, `securite`, `messagerie`, `materiel`, `espace`, `manager`.
+Les **5 étapes**, dans cet ordre (`ETAPES_GUIDE` dans `lib/constantes.js`, mêmes ids que la page du Membre 3) :
+
+| `ordre` | `id`              | `titre`                                    |
+| ------- | ----------------- | ------------------------------------------ |
+| 1       | `dashboard`       | Utiliser le tableau de bord                |
+| 2       | `profil`          | Accéder à son profil                       |
+| 3       | `demandes`        | Consulter ses demandes                     |
+| 4       | `notifications`   | Consulter les notifications                |
+| 5       | `fonctionnalites` | Découvrir les principales fonctionnalités  |
+
+Chaque étape terminée compte pour 20 % : la progression va de 0/5 (0 %) à 5/5 (100 %). Les anciens ids (`premiere-connexion`, `securite`…) sont refusés (`400`).
 
 ### `PATCH /api/guide`
 
 **Rôles :** EMPLOYE (son guide). ADMIN avec `?demandeId=…`. Les autres rôles reçoivent `403`.
 
 ```json
-{ "etapeId": "securite", "terminee": true }
+{ "etapeId": "profil", "terminee": true }
 ```
 
 - `terminee` vaut `true` par défaut ; `false` décoche l'étape.
 - Réponse : le guide mis à jour, au même format que `GET`.
-- Quand toutes les étapes sont terminées, `termine` passe à `true` et le manager reçoit une notification `GUIDE_TERMINE`.
+- Quand les 5 étapes sont terminées (5/5, 100 %), `termine` passe à `true` et le manager reçoit une notification `GUIDE_TERMINE` (une seule fois, même si l'employé décoche puis recoche une étape).
 
 ### `GET /api/boites-mail` — suivi des boîtes mail (EX-04)
 
