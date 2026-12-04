@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { reinitialiserDemo, useManagerCourant, useVue } from "../_lib/store";
-import { ACTEURS, JOURS_RAPPEL_AVANT_FERMETURE, LIBELLES_ROLE, NOMS_DEMO, acteurManager } from "../_lib/contrat";
+import { ACTEURS, JOURS_RAPPEL_AVANT_FERMETURE, NOMS_DEMO, acteurManager } from "../_lib/contrat";
+import { useLangue } from "../_lib/i18n";
 import { diffDays, jourUTC } from "../_lib/dates";
 import { PRODUCT } from "../_lib/seed";
 import { VIEWS, WORKFLOW_BASE, viewById, viewFromPath } from "../_lib/views";
@@ -38,6 +39,8 @@ export default function Masthead({ pathname }) {
   const announce = useAnnounce();
   const { enabled, setEnabled } = useSensory();
   const counts = useCompteurs();
+  const L = useLangue();
+  const { t } = L;
   const [reset, setReset] = useState(false);
 
   const acteur = !view ? null : view.id === "manager" ? acteurManager(managerId) : { id: view.acteurId, role: view.id === "it" ? "IT" : "RH" };
@@ -47,7 +50,7 @@ export default function Masthead({ pathname }) {
     setReset(false);
     try {
       await reinitialiserDemo();
-      announce("Données de démonstration réinitialisées.", "info");
+      announce(t("shell.resetOk"), "info");
     } catch (e) {
       announce(e.message, "warn");
     }
@@ -56,7 +59,7 @@ export default function Masthead({ pathname }) {
   return (
     <header className="masthead">
       <div className="mast-top">
-        <Link href={WORKFLOW_BASE} className="wordmark" aria-label={`${PRODUCT.name} / ${PRODUCT.tagline} — accueil`}>
+        <Link href={WORKFLOW_BASE} className="wordmark" aria-label={`${PRODUCT.name} / ${PRODUCT.tagline} — ${t("shell.accueil")}`}>
           <span className="wm-name">{PRODUCT.name}</span>
           <span className="wm-slash" aria-hidden="true">
             /
@@ -66,12 +69,12 @@ export default function Masthead({ pathname }) {
 
         <div className="mast-controls">
           <div className="ctl">
-            <label htmlFor="flow-role-select">Rôle</label>
+            <label htmlFor="flow-role-select">{t("shell.role")}</label>
             <select id="flow-role-select" value={view?.id ?? ""} onChange={(e) => e.target.value && router.push(viewById(e.target.value).href)}>
-              {!view && <option value="">Choisir…</option>}
+              {!view && <option value="">{t("shell.choisir")}</option>}
               {VIEWS.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.role} — {v.stage}
+                  {L.vue(v.id, "role")} — {L.vue(v.id, "stage")}
                 </option>
               ))}
             </select>
@@ -81,34 +84,34 @@ export default function Masthead({ pathname }) {
             <span className="switch-track" aria-hidden="true">
               <span className="switch-thumb" />
             </span>
-            <span className="switch-label">Son &amp; vibration</span>
+            <span className="switch-label">{t("shell.son")}</span>
           </button>
           <span id="flow-sensory-hint" className="sr-only">
-            Son discret et vibration après une action réussie. Chaque action reste aussi confirmée par un message.
+            {t("shell.sonAide")}
           </span>
 
           {acteur && <Cloche key={acteur.id} acteur={acteur} />}
 
           {reset ? (
-            <span className="confirm-inline" role="group" aria-label="Confirmer la réinitialisation">
+            <span className="confirm-inline" role="group" aria-label={t("shell.confirmerReset")}>
               <button type="button" className="btn btn-sm btn-on-dark" onClick={reinitialiser} autoFocus>
-                Réinitialiser
+                {t("shell.reinitialiser")}
               </button>
               <button type="button" className="btn btn-sm btn-on-dark-ghost" onClick={() => setReset(false)}>
-                Annuler
+                {t("commun.annuler")}
               </button>
             </span>
           ) : (
-            <button type="button" className="icon-btn" onClick={() => setReset(true)} aria-label="Réinitialiser les données de démonstration">
+            <button type="button" className="icon-btn" onClick={() => setReset(true)} aria-label={t("shell.resetAria")}>
               <Icon name="reset" size={18} />
             </button>
           )}
 
           {acteur && (
             <p className="session" aria-live="polite">
-              <span className="sr-only">Vous êtes : </span>
+              <span className="sr-only">{t("shell.vousEtes")}</span>
               {nom}
-              <small>{LIBELLES_ROLE[acteur.role]}</small>
+              <small>{L.role(acteur.role)}</small>
             </p>
           )}
         </div>

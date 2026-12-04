@@ -15,7 +15,7 @@ export const metadata = {
 
 export default function WorkflowsLayout({ children }) {
   return (
-    <div lang="fr" className={`flow ${display.variable} ${body.variable} ${mono.variable}`}>
+    <div className={`flow ${display.variable} ${body.variable} ${mono.variable}`}>
       <WorkflowShell>{children}</WorkflowShell>
     </div>
   );

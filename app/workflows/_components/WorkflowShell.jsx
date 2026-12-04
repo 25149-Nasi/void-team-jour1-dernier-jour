@@ -6,6 +6,7 @@ import { SOURCE } from "../_lib/store";
 import { PRODUCT } from "../_lib/seed";
 import { AnnouncerProvider } from "./Announcer";
 import Masthead from "./Masthead";
+import { useLangue } from "../_lib/i18n";
 
 /*
  * Cadre commun des workflows. Il rend TOUJOURS {children} : chaque vue
@@ -15,6 +16,7 @@ import Masthead from "./Masthead";
  */
 export default function WorkflowShell({ children }) {
   const pathname = usePathname();
+  const { t } = useLangue();
   const dernierChemin = useRef(pathname);
 
   // Changement d'espace : focus sur le titre de la vue visible
@@ -33,7 +35,7 @@ export default function WorkflowShell({ children }) {
   return (
     <AnnouncerProvider>
       <a className="skip-link" href="#flow-contenu">
-        Aller au contenu principal
+        {t("commun.allerContenu")}
       </a>
       <Masthead pathname={pathname} />
       <main id="flow-contenu" className="flow-main" tabIndex={-1}>
@@ -41,9 +43,9 @@ export default function WorkflowShell({ children }) {
       </main>
       <footer className="foot">
         <span>
-          {PRODUCT.name} / {PRODUCT.tagline} · workflows RH, IT, manager et départ · Nuit de l’Info
+          {t("shell.pied", PRODUCT.name, PRODUCT.tagline)}
         </span>
-        <span>{SOURCE === "api" ? "Données : API du backend (/api, membre 1)" : "Données simulées dans le navigateur, conformes à API.md"}</span>
+        <span>{SOURCE === "api" ? t("shell.sourceApi") : t("shell.sourceLocale")}</span>
       </footer>
     </AnnouncerProvider>
   );

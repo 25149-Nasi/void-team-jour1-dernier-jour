@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { agir, useUtilisateurs, useVue } from "../_lib/store";
-import { ACTEURS, CONSERVATION, DUREE_SUIVI_BOITE_MAIL_PAR_DEFAUT, JOURS_RAPPEL_AVANT_FERMETURE, LIBELLES_CONSERVATION, nomComplet } from "../_lib/contrat";
-import { LIBELLES_ETAT_BOITE_MAIL } from "../_lib/presentation";
-import { addDays as ajouterJours, diffDays, formatDate, jourUTC, relativeDays } from "../_lib/dates";
+import { ACTEURS, CONSERVATION, DUREE_SUIVI_BOITE_MAIL_PAR_DEFAUT, JOURS_RAPPEL_AVANT_FERMETURE, nomComplet } from "../_lib/contrat";
+import { addDays as ajouterJours, diffDays, jourUTC } from "../_lib/dates";
+import { useLangue } from "../_lib/i18n";
 import { isEmail } from "../_lib/people";
 import Field, { ErrorSummary, Fieldset, fieldProps } from "../_components/Field";
 import StatusBadge from "../_components/StatusBadge";
@@ -17,26 +17,31 @@ import Icon from "../_components/Icon";
 // Le rappel J-7 de démo passe par la route réservée à l'administration.
 const ACTEUR = ACTEURS.rh;
 const P = "dep-";
-const ENTETE = { index: "4", kicker: "Départ · espace RH", title: "Programmer le dernier jour" };
+// En-tête traduit dans le composant (clés depart.kicker / depart.titre).
+const entete = (t) => ({ index: "4", kicker: t("depart.kicker"), title: t("depart.titre") });
 const VIDE = { demandeId: "", dateFermeture: "", conservation: "STANDARD", suivi: "MANAGER", redirection: "", duree: String(DUREE_SUIVI_BOITE_MAIL_PAR_DEFAUT) };
-const LIBELLES = {
-  demandeId: "Collaborateur",
-  dateFermeture: "Date d’échéance (fermeture du compte)",
-  redirection: "Adresse de redirection",
-  duree: "Durée du suivi de la boîte mail",
-};
+/** Libellés du résumé d'erreurs, dans la langue choisie. */
+const libelles = (t) => ({
+  demandeId: t("depart.collaborateur"),
+  dateFermeture: t("depart.dateFermeture"),
+  redirection: t("depart.adresse"),
+  duree: t("depart.dureeLong"),
+});
 
 export default function DepartureWorkflow() {
   const vue = useVue(ACTEUR);
   const utilisateurs = useUtilisateurs();
   const announce = useAnnounce();
+  const L = useLangue();
+  const { t } = L;
+  const ENTETE = entete(t);
   const formRef = useRef(null);
   const [form, setForm] = useState(VIDE);
   const [errors, setErrors] = useState({});
   const [erreurApi, setErreurApi] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [simulation, setSimulation] = useState(false);
-  const [resultatRappel, setResultatRappel] = useState("");
+  const [resultatRappel, setResultatRappel] = useState(null); // { texte, ok }
   const [suiviId, setSuiviId] = useState(null);
 
   if (!vue || !utilisateurs || vue.erreur) return <ViewSkeleton {...ENTETE} erreur={vue?.erreur} />;
@@ -76,15 +81,15 @@ export default function DepartureWorkflow() {
     e.preventDefault();
     setErreurApi("");
     const suivant = {};
-    if (!form.demandeId) suivant.demandeId = "Choisissez un collaborateur dont le compte est actif.";
-    if (!form.dateFermeture) suivant.dateFermeture = "Choisissez une date.";
-    else if (form.dateFermeture < aujourdhui) suivant.dateFermeture = "La date ne peut pas être dans le passé.";
-    if (form.suivi === "REDIRECTION" && !isEmail(form.redirection)) suivant.redirection = "Adresse e-mail invalide (ex. prenom.nom@flakt.example).";
-    if (!/^\d+$/.test(form.duree) || duree < 1 || duree > dureeMax) suivant.duree = `Nombre de jours entre 1 et ${dureeMax} (durée de conservation ${LIBELLES_CONSERVATION[form.conservation].label.toLowerCase()}).`;
+    if (!form.demandeId) suivant.demandeId = t("depart.errCollab");
+    if (!form.dateFermeture) suivant.dateFermeture = t("commun.choisirDate");
+    else if (form.dateFermeture < aujourdhui) suivant.dateFermeture = t("depart.errPasse");
+    if (form.suivi === "REDIRECTION" && !isEmail(form.redirection)) suivant.redirection = t("commun.emailInvalide");
+    if (!/^\d+$/.test(form.duree) || duree < 1 || duree > dureeMax) suivant.duree = t("depart.errDuree", dureeMax, L.conservation(form.conservation, "label").toLowerCase());
     setErrors(suivant);
     const cles = Object.keys(suivant);
     if (cles.length) {
-      announce(`Le formulaire contient ${cles.length} erreur${cles.length > 1 ? "s" : ""}. La liste est en haut du formulaire.`, "warn");
+      announce(t("commun.erreursFormulaire", cles.length), "warn");
       formRef.current.querySelector(`#${P}${cles[0]}`)?.focus();
       return;
     }
@@ -101,10 +106,10 @@ export default function DepartureWorkflow() {
       );
       setForm(VIDE);
       setSuiviId(demande.id);
-      announce(`Départ programmé. ${demande.annonce} Rappel J-7 automatique à l’IT et au manager.`);
+      announce(t("depart.programmeOk", L.tr(demande.annonce)));
     } catch (err) {
       setErreurApi(err.message);
-      announce(`Programmation refusée : ${err.message}`, "warn");
+      announce(t("depart.programmeKo", L.tr(err.message)), "warn");
     } finally {
       setEnvoi(false);
     }
@@ -115,13 +120,13 @@ export default function DepartureWorkflow() {
     try {
       const r = await agir((api) => api.simulerRappelJ7(ACTEURS.admin, demandeId));
       const d = vue.demandes.find((x) => x.id === r.demandeId);
-      const texte = `Rappel J-7 simulé pour ${d ? nomComplet(d.collaborateur) : "la demande"} : ${r.notifications.length} notifications envoyées (équipe IT et manager), fermeture le ${formatDate(r.dateFermeture)}. Rappel normalement prévu le ${formatDate(r.dateRappelNormale)}.`;
-      setResultatRappel(texte);
+      const texte = t("depart.rappelSimule", d ? nomComplet(d.collaborateur) : t("depart.laDemande"), r.notifications.length, L.formatDate(r.dateFermeture), L.formatDate(r.dateRappelNormale));
+      setResultatRappel({ texte, ok: true });
       setSuiviId(r.demandeId);
       announce(texte, "info");
     } catch (err) {
-      setResultatRappel(err.message);
-      announce(err.message, "warn");
+      setResultatRappel({ texte: L.tr(err.message), ok: false });
+      announce(L.tr(err.message), "warn");
     } finally {
       setSimulation(false);
     }
@@ -130,50 +135,48 @@ export default function DepartureWorkflow() {
   return (
     <ViewFrame
       {...ENTETE}
-      intro="Choisissez la date de fermeture, la durée de conservation RGPD et qui suit la boîte mail. Le rappel J-7, la fermeture, la fin du suivi et l’anonymisation suivent automatiquement."
+      intro={t("depart.intro")}
       aside={
         <>
           <div className="figures">
-            <Figure value={programmes.length}>départ{programmes.length > 1 ? "s" : ""} programmé{programmes.length > 1 ? "s" : ""}, compte{programmes.length > 1 ? "s" : ""} encore ouvert{programmes.length > 1 ? "s" : ""}</Figure>
+            <Figure value={programmes.length}>{t("depart.figProgrammes", programmes.length)}</Figure>
             <Figure value={imminents.length} tone={imminents.length ? "block" : undefined}>
-              fermeture{imminents.length > 1 ? "s" : ""} de compte prévue{imminents.length > 1 ? "s" : ""} dans les {JOURS_RAPPEL_AVANT_FERMETURE} prochains jours
+              {t("depart.figImminents", imminents.length, JOURS_RAPPEL_AVANT_FERMETURE)}
             </Figure>
           </div>
-          <h2 className="side-title">Règles appliquées</h2>
+          <h2 className="side-title">{t("depart.regles")}</h2>
           <ul className="rules">
-            <li>Rappel {JOURS_RAPPEL_AVANT_FERMETURE} jours avant la fermeture à l’équipe IT et au manager.</li>
-            <li>Fermeture automatique à la date prévue ; la boîte mail passe alors « Suivie ».</li>
-            <li>
-              Conservation Standard {CONSERVATION.STANDARD} jours ou Longue {CONSERVATION.LONGUE} jours, puis anonymisation (« Utilisateur supprimé »).
-            </li>
+            <li>{t("depart.regle1", JOURS_RAPPEL_AVANT_FERMETURE)}</li>
+            <li>{t("depart.regle2")}</li>
+            <li>{t("depart.regle3", CONSERVATION.STANDARD, CONSERVATION.LONGUE)}</li>
           </ul>
         </>
       }
     >
       <section className="sheet" aria-labelledby="dep-form-title">
-        <SheetHead id="dep-form-title" n="A" title="Programmer un départ" sub="Comptes actifs uniquement. Les champs marqués d’un astérisque (*) sont obligatoires." />
+        <SheetHead id="dep-form-title" n="A" title={t("depart.formTitre")} sub={t("depart.formSub")} />
 
         <form ref={formRef} onSubmit={programmer} noValidate>
-          <ErrorSummary errors={errors} labels={LIBELLES} idPrefix={P} />
+          <ErrorSummary errors={errors} labels={libelles(t)} idPrefix={P} />
           {erreurApi && (
             <p className="error-summary" role="alert">
-              <Icon name="alert" size={16} /> {erreurApi}
+              <Icon name="alert" size={16} /> {L.tr(erreurApi)}
             </p>
           )}
 
           <fieldset className="form-section">
-            <legend>1. Collaborateur et dernier jour</legend>
+            <legend>{t("depart.section1")}</legend>
             <div className="fields">
               <Field
                 id={`${P}demandeId`}
-                label="Collaborateur"
+                label={t("depart.collaborateur")}
                 required
                 error={errors.demandeId}
-                hint={choisi ? `Manager : ${nomComplet(manager)} · ${choisi.collaborateur.email}` : "Seuls les comptes actifs peuvent être programmés."}
+                hint={choisi ? t("depart.collabAide", nomComplet(manager), choisi.collaborateur.email) : t("depart.collabAideVide")}
                 className="full"
               >
                 <select {...fieldProps(`${P}demandeId`, errors.demandeId, true)} aria-required="true" value={form.demandeId} onChange={set("demandeId")}>
-                  <option value="">{actifs.length ? "Choisir un compte actif…" : "Aucun compte actif"}</option>
+                  <option value="">{actifs.length ? t("depart.choisirActif") : t("depart.aucunActif")}</option>
                   {actifs.map((d) => (
                     <option key={d.id} value={d.id}>
                       {nomComplet(d.collaborateur)} — {d.collaborateur.poste}
@@ -181,52 +184,52 @@ export default function DepartureWorkflow() {
                   ))}
                 </select>
               </Field>
-              <Field id={`${P}dateFermeture`} label="Date d’échéance (fermeture du compte)" required error={errors.dateFermeture} hint="Dernier jour du collaborateur : aujourd’hui ou plus tard. Le compte est fermé automatiquement à cette date.">
+              <Field id={`${P}dateFermeture`} label={t("depart.dateFermeture")} required error={errors.dateFermeture} hint={t("depart.dateAide")}>
                 <input {...fieldProps(`${P}dateFermeture`, errors.dateFermeture, true)} aria-required="true" type="date" min={aujourdhui} value={form.dateFermeture} onChange={set("dateFermeture")} />
               </Field>
             </div>
           </fieldset>
 
-          <Fieldset id={`${P}conservation`} legend="2. Conservation des données (RGPD)" hint="Durée pendant laquelle les données restent conservées après la fermeture." className="form-section">
+          <Fieldset id={`${P}conservation`} legend={t("depart.section2")} hint={t("depart.section2Aide")} className="form-section">
             <div className="radio-cards">
               {Object.keys(CONSERVATION).map((k) => (
                 <label key={k}>
                   <input type="radio" name={`${P}conservation`} value={k} checked={form.conservation === k} onChange={set("conservation")} />
                   <span>
                     <b>
-                      {LIBELLES_CONSERVATION[k].label} · {LIBELLES_CONSERVATION[k].duree}
+                      {L.conservation(k, "label")} · {L.conservation(k, "duree")}
                     </b>
-                    <small>{LIBELLES_CONSERVATION[k].aide}</small>
+                    <small>{L.conservation(k, "aide")}</small>
                   </span>
                 </label>
               ))}
             </div>
           </Fieldset>
 
-          <Fieldset id={`${P}suivi`} legend="3. Suivi de la boîte mail" hint="Après la fermeture, les e-mails reçus restent suivis pendant la durée choisie." className="form-section">
+          <Fieldset id={`${P}suivi`} legend={t("depart.section3")} hint={t("depart.section3Aide")} className="form-section">
             <div className="radio-cards">
               <label>
                 <input type="radio" name={`${P}suivi`} value="MANAGER" checked={form.suivi === "MANAGER"} onChange={set("suivi")} />
                 <span>
-                  <b>Suivie par le manager{manager ? ` (${nomComplet(manager)})` : ""}</b>
-                  <small>Le manager reçoit une notification à la fermeture.</small>
+                  <b>{t("depart.suiviManager", manager ? nomComplet(manager) : null)}</b>
+                  <small>{t("depart.suiviManagerAide")}</small>
                 </span>
               </label>
               <label>
                 <input type="radio" name={`${P}suivi`} value="REDIRECTION" checked={form.suivi === "REDIRECTION"} onChange={set("suivi")} />
                 <span>
-                  <b>Redirigée vers une adresse</b>
-                  <small>L’IT reçoit la consigne de redirection à la fermeture.</small>
+                  <b>{t("depart.redirigee")}</b>
+                  <small>{t("depart.redirigeeAide")}</small>
                 </span>
               </label>
             </div>
             <div className="fields">
               {form.suivi === "REDIRECTION" && (
-                <Field id={`${P}redirection`} label="Adresse de redirection" required error={errors.redirection} hint="Ex. equipe.support@flakt.example">
+                <Field id={`${P}redirection`} label={t("depart.adresse")} required error={errors.redirection} hint={t("depart.adresseAide")}>
                   <input {...fieldProps(`${P}redirection`, errors.redirection, true)} aria-required="true" type="email" value={form.redirection} onChange={set("redirection")} />
                 </Field>
               )}
-              <Field id={`${P}duree`} label="Durée du suivi (jours)" required error={errors.duree} hint={`Entre 1 et ${dureeMax} jours (au plus la durée de conservation).`}>
+              <Field id={`${P}duree`} label={t("depart.duree")} required error={errors.duree} hint={t("depart.dureeAide", dureeMax)}>
                 <input {...fieldProps(`${P}duree`, errors.duree, true)} aria-required="true" type="number" min="1" max={dureeMax} inputMode="numeric" value={form.duree} onChange={set("duree")} />
               </Field>
             </div>
@@ -234,28 +237,28 @@ export default function DepartureWorkflow() {
 
           {apercu && (
             <div className="schedule-wrap">
-              <h3 className="mini-title">Échéancier prévu</h3>
+              <h3 className="mini-title">{t("depart.echeancier")}</h3>
               <ol className="schedule">
                 <li className={apercu.rappel <= aujourdhui ? "is-block" : ""}>
-                  <span className="mono">{formatDate(apercu.rappel)}</span>
+                  <span className="mono">{L.formatDate(apercu.rappel)}</span>
                   <span>
-                    Rappel J-7 à l’IT et au manager
-                    {apercu.rappel <= aujourdhui && " (envoyé dès la programmation : fermeture dans moins de 7 jours)"}
+                    {t("depart.eRappel")}
+                    {apercu.rappel <= aujourdhui && t("depart.eRappelTot")}
                   </span>
                 </li>
                 <li>
-                  <span className="mono">{formatDate(form.dateFermeture)}</span>
-                  <span>Fermeture du compte, boîte mail « Suivie »</span>
+                  <span className="mono">{L.formatDate(form.dateFermeture)}</span>
+                  <span>{t("depart.eFermeture")}</span>
                 </li>
                 {apercu.finSuivi && (
                   <li>
-                    <span className="mono">{formatDate(apercu.finSuivi)}</span>
-                    <span>Fin du suivi, boîte mail « Fermée »</span>
+                    <span className="mono">{L.formatDate(apercu.finSuivi)}</span>
+                    <span>{t("depart.eFinSuivi")}</span>
                   </li>
                 )}
                 <li>
-                  <span className="mono">{formatDate(apercu.suppression)}</span>
-                  <span>Anonymisation des données ({dureeMax} jours)</span>
+                  <span className="mono">{L.formatDate(apercu.suppression)}</span>
+                  <span>{t("depart.eAnon", dureeMax)}</span>
                 </li>
               </ol>
             </div>
@@ -263,51 +266,51 @@ export default function DepartureWorkflow() {
 
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={envoi}>
-              <Icon name="calendar" size={16} /> {envoi ? "Envoi…" : "Programmer le départ"}
+              <Icon name="calendar" size={16} /> {envoi ? t("commun.envoi") : t("depart.programmer")}
             </button>
           </div>
         </form>
       </section>
 
       <section className="sheet" aria-labelledby="dep-sim-title">
-        <SheetHead id="dep-sim-title" n="B" title="Rappel J-7 (démonstration)" sub="Déclenche tout de suite le rappel « fermeture dans 7 jours », sans attendre la date." />
+        <SheetHead id="dep-sim-title" n="B" title={t("depart.simTitre")} sub={t("depart.simSub")} />
         <div className="action-bar">
           <button type="button" className="btn btn-secondary" disabled={simulation || programmes.length === 0} onClick={() => simulerRappel()} aria-describedby="dep-sim-hint">
-            <Icon name="bell" size={16} /> {simulation ? "Envoi…" : "Simuler rappel J-7"}
+            <Icon name="bell" size={16} /> {simulation ? t("commun.envoi") : t("depart.simuler")}
           </button>
           <p className="hint" id="dep-sim-hint">
             {programmes.length
-              ? "Prend le départ programmé le plus proche. Action d’administration (démo jury). Le rappel apparaît ensuite dans les notifications de l’IT et du manager."
-              : "Aucun départ programmé : programmez d’abord un départ."}
+              ? t("depart.simAide")
+              : t("depart.simVide")}
           </p>
         </div>
         <div aria-live="polite">
           {resultatRappel && (
-            <p className={`callout ${resultatRappel.startsWith("Rappel J-7 simulé") ? "callout-done" : "callout-block"}`}>
-              <Icon name={resultatRappel.startsWith("Rappel J-7 simulé") ? "check" : "alert"} size={18} />
-              <span>{resultatRappel}</span>
+            <p className={`callout ${resultatRappel.ok ? "callout-done" : "callout-block"}`}>
+              <Icon name={resultatRappel.ok ? "check" : "alert"} size={18} />
+              <span>{resultatRappel.texte}</span>
             </p>
           )}
         </div>
       </section>
 
       <section className="sheet" aria-labelledby="dep-track-title">
-        <SheetHead id="dep-track-title" n="C" title="Suivi des départs" sub="Triés par date de fermeture" />
+        <SheetHead id="dep-track-title" n="C" title={t("depart.suiviTitre")} sub={t("depart.trie")} />
         {departs.length === 0 ? (
-          <p className="empty">Aucun départ programmé.</p>
+          <p className="empty">{t("depart.aucunDepart")}</p>
         ) : (
           <div className="table-wrap" role="region" aria-labelledby="dep-track-title" tabIndex={0}>
             <table className="table">
-              <caption className="sr-only">Départs programmés et comptes fermés</caption>
+              <caption className="sr-only">{t("depart.caption")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Collaborateur</th>
-                  <th scope="col">Fermeture</th>
-                  <th scope="col">Conservation</th>
-                  <th scope="col">Boîte mail</th>
-                  <th scope="col">Rappel J-7</th>
-                  <th scope="col">Statut</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">{t("depart.collaborateur")}</th>
+                  <th scope="col">{t("depart.cFermeture")}</th>
+                  <th scope="col">{t("depart.cConservation")}</th>
+                  <th scope="col">{t("depart.cBoite")}</th>
+                  <th scope="col">{t("depart.cRappel")}</th>
+                  <th scope="col">{t("commun.statut")}</th>
+                  <th scope="col">{t("depart.cActions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -315,38 +318,38 @@ export default function DepartureWorkflow() {
                   <tr key={d.id} className={suiviId === d.id ? "is-selected" : ""}>
                     <th scope="row">
                       {nomComplet(d.collaborateur)}
-                      <small>programmé par {nomUtilisateur(d.depart.programmePar)}</small>
+                      <small>{t("depart.programmePar", nomUtilisateur(d.depart.programmePar))}</small>
                     </th>
                     <td>
-                      {formatDate(d.depart.dateFermeture)}
-                      <small>{d.depart.compteDesactiveLe ? `fermé le ${formatDate(d.depart.compteDesactiveLe.slice(0, 10))}` : relativeDays(diffDays(aujourdhui, d.depart.dateFermeture))}</small>
+                      {L.formatDate(d.depart.dateFermeture)}
+                      <small>{d.depart.compteDesactiveLe ? t("depart.fermeLe", L.formatDate(d.depart.compteDesactiveLe.slice(0, 10))) : L.relativeDays(diffDays(aujourdhui, d.depart.dateFermeture))}</small>
                     </td>
                     <td>
-                      {LIBELLES_CONSERVATION[d.depart.conservation]?.label} · {d.depart.dureeConservationJours} j
-                      <small>{d.anonymise ? "données anonymisées" : `jusqu’au ${formatDate(d.depart.dateSuppressionPrevue)}`}</small>
+                      {L.conservation(d.depart.conservation, "label")} · {t("commun.joursCourt", d.depart.dureeConservationJours)}
+                      <small>{d.anonymise ? t("depart.anonymisees") : t("depart.jusquau", L.formatDate(d.depart.dateSuppressionPrevue))}</small>
                     </td>
                     <td>
-                      {LIBELLES_ETAT_BOITE_MAIL[d.depart.etatBoiteMail]}
+                      {L.etatBoite(d.depart.etatBoiteMail)}
                       <small>
-                        {d.depart.suiviPar.type === "MANAGER" ? "suivie par" : "redirigée vers"} {d.depart.suiviPar.libelle} · {d.depart.dureeSuiviBoiteMail} j (jusqu’au {formatDate(d.depart.suiviBoiteMailJusquau)})
+                        {d.depart.suiviPar.type === "MANAGER" ? t("depart.suiviePar") : t("depart.redirigeeVers")} {d.depart.suiviPar.libelle} · {t("commun.joursCourt", d.depart.dureeSuiviBoiteMail)} ({t("depart.jusquau", L.formatDate(d.depart.suiviBoiteMailJusquau))})
                       </small>
                     </td>
                     <td>
-                      {d.depart.rappelEnvoye ? "✓ Envoyé" : "Prévu"}
-                      <small>{formatDate(ajouterJours(d.depart.dateFermeture, -JOURS_RAPPEL_AVANT_FERMETURE))}</small>
+                      {d.depart.rappelEnvoye ? t("depart.envoye") : t("depart.prevu")}
+                      <small>{L.formatDate(ajouterJours(d.depart.dateFermeture, -JOURS_RAPPEL_AVANT_FERMETURE))}</small>
                     </td>
                     <td>
                       <StatusBadge status={d.statut} libelle={d.libelleStatut} motif={d.pause?.motif} anonymise={d.anonymise} />
                     </td>
                     <td className="cell-actions">
                       <button type="button" className="btn btn-sm btn-ghost" aria-pressed={suiviId === d.id} onClick={() => setSuiviId(suiviId === d.id ? null : d.id)}>
-                        {suiviId === d.id ? "Masquer le suivi" : "Voir le suivi"}
-                        <span className="sr-only"> de {nomComplet(d.collaborateur)}</span>
+                        {suiviId === d.id ? t("depart.masquerSuivi") : t("depart.voirSuivi")}
+                        <span className="sr-only">{t("depart.de", nomComplet(d.collaborateur))}</span>
                       </button>
                       {d.statut === "DEPART_PROGRAMME" && (
                         <button type="button" className="btn btn-sm btn-ghost" disabled={simulation} onClick={() => simulerRappel(d.id)}>
-                          <Icon name="bell" size={14} /> Simuler rappel J-7
-                          <span className="sr-only"> pour {nomComplet(d.collaborateur)}</span>
+                          <Icon name="bell" size={14} /> {t("depart.simuler")}
+                          <span className="sr-only">{t("depart.pour", nomComplet(d.collaborateur))}</span>
                         </button>
                       )}
                     </td>

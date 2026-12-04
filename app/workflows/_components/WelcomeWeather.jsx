@@ -1,32 +1,34 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { addDays, diffDays, formatDate, todayISO } from "../_lib/dates";
+import { addDays, diffDays, todayISO } from "../_lib/dates";
+import { useLangue } from "../_lib/i18n";
 import { utcOffset } from "../_lib/time";
 
 const FORECAST_DAYS = 15; // Open-Meteo : prévision jusqu'à J+15
 const cache = new Map();
 
+/** label : clé du dictionnaire (meteo.*). */
 function describe(code) {
-  if (code === 0) return { label: "Ciel dégagé", kind: "clear" };
-  if (code <= 3) return { label: "Nuageux", kind: "cloud" };
-  if (code === 45 || code === 48) return { label: "Brouillard", kind: "fog" };
-  if (code >= 71 && code <= 77) return { label: "Neige", kind: "snow" };
-  if (code === 85 || code === 86) return { label: "Averses de neige", kind: "snow" };
-  if (code >= 95) return { label: "Orages", kind: "rain" };
-  if (code >= 80) return { label: "Averses", kind: "rain" };
-  if (code >= 51) return { label: "Pluie", kind: "rain" };
-  return { label: "Variable", kind: "cloud" };
+  if (code === 0) return { label: "clear", kind: "clear" };
+  if (code <= 3) return { label: "cloud", kind: "cloud" };
+  if (code === 45 || code === 48) return { label: "fog", kind: "fog" };
+  if (code >= 71 && code <= 77) return { label: "snow", kind: "snow" };
+  if (code === 85 || code === 86) return { label: "snowShowers", kind: "snow" };
+  if (code >= 95) return { label: "storm", kind: "rain" };
+  if (code >= 80) return { label: "showers", kind: "rain" };
+  if (code >= 51) return { label: "rain", kind: "rain" };
+  return { label: "variable", kind: "cloud" };
 }
 
-/** Conseil concret pour préparer l'accueil. */
+/** Conseil concret pour préparer l'accueil (clé du dictionnaire meteo.*). */
 function tipFor({ kind }, max, min, rain) {
-  if (kind === "snow") return "Neige prévue : anticipez des retards et décalez le café d’accueil de 30 minutes.";
-  if (kind === "rain" || rain >= 60) return "Pluie probable : prévoyez la visite du site en intérieur et un accueil à l’abri.";
-  if (kind === "fog") return "Brouillard : prévenez la nouvelle recrue des conditions de trajet la veille.";
-  if (max >= 30) return "Forte chaleur : prévoyez de l’eau et une visite du site en début de matinée.";
-  if (min <= 0) return "Gel possible : signalez l’accès au parking et les allées à éviter.";
-  return "Météo clémente : la visite du site peut se faire en extérieur.";
+  if (kind === "snow") return "tipSnow";
+  if (kind === "rain" || rain >= 60) return "tipRain";
+  if (kind === "fog") return "tipFog";
+  if (max >= 30) return "tipHot";
+  if (min <= 0) return "tipCold";
+  return "tipOk";
 }
 
 async function fetchForecast(site, date, signal) {
@@ -60,6 +62,8 @@ async function fetchForecast(site, date, signal) {
  */
 export default function WelcomeWeather({ site, date }) {
   const titreId = useId();
+  const L = useLangue();
+  const { t } = L;
   const daysAhead = diffDays(todayISO(), date);
   const inRange = daysAhead >= 0 && daysAhead <= FORECAST_DAYS;
   const [state, setState] = useState(() => {
@@ -90,17 +94,17 @@ export default function WelcomeWeather({ site, date }) {
   return (
     <section className="weather" aria-labelledby={titreId} aria-busy={state.status === "loading"}>
       <h3 id={titreId} className="sub-title">
-        Météo du premier jour à {site.city}
+        {t("meteo.titre", L.ville(site.city))}
       </h3>
       <p className="weather-meta mono">
-        {formatDate(date)} · arrivée 9:00 heure locale ({utcOffset(site.tz)})
+        {t("meteo.meta", L.formatDate(date), utcOffset(site.tz))}
       </p>
 
       {state.status === "loading" && (
         <div className="weather-loading">
           <span className="skeleton" aria-hidden="true" />
           <span className="skeleton short" aria-hidden="true" />
-          <p className="sr-only">Prévision météo en cours de chargement…</p>
+          <p className="sr-only">{t("meteo.chargement")}</p>
         </div>
       )}
 
@@ -113,23 +117,23 @@ export default function WelcomeWeather({ site, date }) {
                 {state.data.max}°<span>/ {state.data.min}°</span>
               </p>
               <p className="weather-desc">
-                {desc.label} · {state.data.rain} % de risque de pluie
+                {t(`meteo.${desc.label}`)} · {t("meteo.pluie", state.data.rain)}
               </p>
-              <p className="weather-tip">{tipFor(desc, state.data.max, state.data.min, state.data.rain)}</p>
-              <p className="weather-src">Prévision Open-Meteo</p>
+              <p className="weather-tip">{t(`meteo.${tipFor(desc, state.data.max, state.data.min, state.data.rain)}`)}</p>
+              <p className="weather-src">{t("meteo.source")}</p>
             </div>
           );
         })()}
 
       {state.status === "error" && (
         <p className="weather-fallback">
-          Prévision indisponible pour le moment. Pensez à vérifier la météo la veille de l’arrivée pour adapter l’accueil.
+          {t("meteo.indispo")}
         </p>
       )}
 
       {state.status === "out" && (
         <p className="weather-fallback">
-          La prévision sera disponible à partir du {formatDate(addDays(date, -FORECAST_DAYS))}, quinze jours avant l’arrivée.
+          {t("meteo.plusTard", L.formatDate(addDays(date, -FORECAST_DAYS)))}
         </p>
       )}
     </section>

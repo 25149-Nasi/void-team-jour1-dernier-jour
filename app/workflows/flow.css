@@ -3363,3 +3363,207 @@ ol {
 .flow .table-wrap {
   position: relative;
 }
+
+/* ==========================================================================
+   Finition de l'écran Manager (membre 4) : listes, cartes d'équipe, guide,
+   blocs du formulaire et résumé de la colonne bleu nuit. Aucune logique.
+   ========================================================================== */
+
+/* Colonne bleu nuit plus étroite sur l'écran Manager : plus de place pour le travail. */
+.flow .frame-manager {
+  grid-template-columns: minmax(280px, 28%) minmax(0, 1fr);
+}
+@media (max-width: 1040px) {
+  .flow .frame-manager {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Description sous le titre (corrige « 2026Le compte… ») : ligne à part, petite, grise. */
+.flow .mgr-desc {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3); /* #5a6470 sur ivoire ≈ 5.6:1 */
+}
+.flow .mgr-list li {
+  align-items: flex-start;
+  padding: 12px 0;
+}
+.flow .mgr-list .mgr-list-texte {
+  display: block;
+  min-width: 0;
+}
+
+/* « Votre équipe » : une carte par personne. */
+.flow .team-cards {
+  display: grid;
+  gap: 12px;
+}
+.flow .team-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--teal-ink);
+  border-radius: 3px;
+}
+.flow .team-card-texte {
+  min-width: 0;
+}
+.flow .team-card-nom {
+  font: 600 17px/1.25 var(--font-display);
+  color: var(--ink);
+}
+.flow .team-card-meta {
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+@media (max-width: 560px) {
+  .flow .team-card {
+    flex-direction: column;
+  }
+}
+
+/* Guide de prise en main : liste compacte, état en petit badge sur la ligne du titre. */
+.flow .guide-steps {
+  gap: 0;
+}
+.flow .guide-steps li {
+  align-items: flex-start;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.flow .guide-steps li:last-child {
+  border-bottom: 0;
+}
+.flow .guide-steps li > span.guide-corps {
+  display: block;
+  min-width: 0;
+}
+.flow .guide-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.flow .guide-steps small {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.flow .guide-badge {
+  padding: 1px 7px;
+  border-radius: 2px;
+  font: 500 10px/1.6 var(--font-mono);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.flow .guide-badge.is-done {
+  background: var(--done-wash);
+  color: var(--done-ink); /* ≈ 5.9:1 */
+}
+.flow .guide-badge.is-todo {
+  border: 1px solid var(--field-border);
+  color: var(--ink-2); /* ≈ 9:1 */
+}
+
+/* Préparation, confirmation, note et validation : un bloc titré chacun. */
+.flow .mgr-form {
+  gap: 16px;
+}
+.flow .mgr-bloc {
+  margin-top: 22px;
+  padding: 16px 18px 18px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+.flow .mgr-form .mgr-bloc {
+  margin-top: 0;
+}
+.flow fieldset.mgr-bloc {
+  display: grid;
+  gap: 10px;
+}
+.flow fieldset.mgr-bloc > legend {
+  float: left;
+  width: 100%;
+}
+.flow fieldset.mgr-bloc > legend + * {
+  clear: both;
+}
+.flow .mgr-bloc-titre {
+  margin: 0 0 10px;
+  padding: 0;
+  font: 600 18px/1.2 var(--font-display);
+  color: var(--ink);
+}
+.flow .mgr-bloc .hint {
+  margin: 0 0 4px;
+}
+.flow .mgr-bloc .field label {
+  font-size: 13px;
+}
+.flow .mgr-bloc-action {
+  border-left: 3px solid var(--teal-ink);
+}
+.flow .mgr-bloc-action .form-actions {
+  margin-top: 10px;
+}
+
+/* Résumé de la personne sélectionnée (colonne bleu nuit). */
+.flow .lede .mgr-resume {
+  margin-top: 4px;
+}
+.flow .lede .mgr-resume .side-title {
+  margin-top: 26px;
+}
+.flow .mgr-resume-nom {
+  font: 600 26px/1.1 var(--font-display);
+  letter-spacing: -0.4px;
+  color: var(--on-night);
+}
+.flow .mgr-resume-poste {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--on-night-2); /* ≈ 11:1 */
+}
+.flow .mgr-resume-vide {
+  font-size: 13.5px;
+  color: var(--on-night-2);
+}
+.flow .mgr-resume-spec {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.flow .mgr-resume-spec dt {
+  font: 500 10.5px var(--font-mono);
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--on-night-3); /* ≈ 6.4:1 */
+}
+.flow .mgr-resume-spec dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--on-night);
+}
+.flow .mgr-resume-next {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--teal-light) !important; /* ≈ 11:1 */
+}
+.flow .mgr-resume-next svg {
+  flex: none;
+  margin-top: 3px;
+}

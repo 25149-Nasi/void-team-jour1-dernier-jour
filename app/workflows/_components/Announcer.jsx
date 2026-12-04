@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { buzz, playChime } from "../_lib/feedback";
 import Icon from "./Icon";
+import { useLangue } from "../_lib/i18n";
 
 const AnnounceContext = createContext(() => {});
 const SensoryContext = createContext({ enabled: false, setEnabled: () => {} });
@@ -15,6 +16,7 @@ const SENSORY_KEY = "flow-sensory";
  * doubler ce message : ils ne sont jamais le seul signal.
  */
 export function AnnouncerProvider({ children }) {
+  const { t } = useLangue();
   const [toasts, setToasts] = useState([]);
   const [sensory, setSensory] = useState(false);
   const sensoryRef = useRef(false);
@@ -68,7 +70,7 @@ export function AnnouncerProvider({ children }) {
             <div key={t.id} className={`toast toast-${t.tone}`}>
               <Icon name={t.tone === "warn" ? "alert" : t.tone === "info" ? "info" : "check"} size={18} />
               <span>{t.message}</span>
-              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label="Fermer le message">
+              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label={t("commun.fermerMessage")}>
                 <Icon name="x" size={14} />
               </button>
             </div>
