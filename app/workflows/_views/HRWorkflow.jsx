@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { agir, useUtilisateurs, useVue } from "../_lib/store";
 import { ACTEURS, TYPES_MATERIEL, nomComplet } from "../_lib/contrat";
 import { PAYS } from "../_lib/seed";
-import { diffDays, formatDate, jourUTC, relativeDays } from "../_lib/dates";
+import { diffDays, jourUTC } from "../_lib/dates";
+import { useLangue } from "../_lib/i18n";
 import { isEmail } from "../_lib/people";
 import Field, { ErrorSummary, Fieldset, fieldProps } from "../_components/Field";
 import StatusBadge from "../_components/StatusBadge";
@@ -18,46 +19,49 @@ import Icon from "../_components/Icon";
 
 const ACTEUR = ACTEURS.rh;
 const P = "rh-";
-const ENTETE = { index: "1", kicker: "Arrivée · espace RH", title: "Préparer l’arrivée d’un collaborateur" };
+// En-tête traduit dans le composant (clés rh.kicker / rh.titre).
+const entete = (t) => ({ index: "1", kicker: t("rh.kicker"), title: t("rh.titre") });
 
 const TYPES = Object.entries(TYPES_MATERIEL);
 const MATERIEL_VIDE = Object.fromEntries(TYPES.map(([k]) => [k, { coche: false, quantite: "1", precision: "" }]));
 const VIDE = { prenom: "", nom: "", email: "", poste: "", service: "", pays: "", managerId: "", dateArrivee: "", materiel: MATERIEL_VIDE };
 
-const LIBELLES = {
-  prenom: "Prénom",
-  nom: "Nom",
-  email: "E-mail professionnel",
-  poste: "Poste",
-  pays: "Pays",
-  managerId: "Manager",
-  dateArrivee: "Date d’arrivée",
-  ...Object.fromEntries(TYPES.map(([k, l]) => [`mat-${k}`, `Quantité — ${l}`])),
-  "mat-AUTRE-precision": "Précision du matériel « Autre »",
-};
+/** Libellés du résumé d'erreurs, dans la langue choisie. */
+const libelles = (L) => ({
+  prenom: L.t("rh.prenom"),
+  nom: L.t("rh.nom"),
+  email: L.t("rh.emailPro"),
+  poste: L.t("commun.poste"),
+  pays: L.t("commun.pays"),
+  managerId: L.t("commun.manager"),
+  dateArrivee: L.t("rh.dateArrivee"),
+  ...Object.fromEntries(TYPES.map(([k, l]) => [`mat-${k}`, L.t("rh.quantiteDe", L.terme(l))])),
+  "mat-AUTRE-precision": L.t("rh.precisionAutre"),
+});
 
 const FILTRES = [
-  { id: "all", label: "Toutes", match: () => true },
-  { id: "open", label: "En traitement", match: (s) => ["ENVOYEE", "EN_COURS", "VALIDEE"].includes(s) },
-  { id: "block", label: "Bloquées", match: (s) => s === "EN_PAUSE" || s === "REFUSEE" },
-  { id: "active", label: "Comptes actifs", match: (s) => s === "ACTIF" },
-  { id: "out", label: "Départs", match: (s) => s === "DEPART_PROGRAMME" || s === "FERME" },
+  // label : clé rh.f_<id> du dictionnaire
+  { id: "all", match: () => true },
+  { id: "open", match: (s) => ["ENVOYEE", "EN_COURS", "VALIDEE"].includes(s) },
+  { id: "block", match: (s) => s === "EN_PAUSE" || s === "REFUSEE" },
+  { id: "active", match: (s) => s === "ACTIF" },
+  { id: "out", match: (s) => s === "DEPART_PROGRAMME" || s === "FERME" },
 ];
 
 // Mêmes règles que POST /api/demandes (API.md), vérifiées avant l'envoi.
-function valider(f, aujourdhui) {
+function valider(f, aujourdhui, t) {
   const e = {};
-  for (const k of ["prenom", "nom", "poste"]) if (!f[k].trim()) e[k] = "Champ obligatoire.";
-  if (!isEmail(f.email)) e.email = "Adresse e-mail invalide (ex. prenom.nom@flakt.example).";
-  if (!f.pays) e.pays = "Choisissez le pays d’arrivée.";
-  if (!f.managerId) e.managerId = "Choisissez le manager.";
-  if (!f.dateArrivee) e.dateArrivee = "Choisissez une date.";
-  else if (f.dateArrivee < aujourdhui) e.dateArrivee = "La date d’arrivée ne peut pas être passée.";
+  for (const k of ["prenom", "nom", "poste"]) if (!f[k].trim()) e[k] = t("rh.errObligatoire");
+  if (!isEmail(f.email)) e.email = t("commun.emailInvalide");
+  if (!f.pays) e.pays = t("rh.errPays");
+  if (!f.managerId) e.managerId = t("rh.errManager");
+  if (!f.dateArrivee) e.dateArrivee = t("commun.choisirDate");
+  else if (f.dateArrivee < aujourdhui) e.dateArrivee = t("rh.errPassee");
   for (const [k] of TYPES) {
     const m = f.materiel[k];
     if (!m.coche) continue;
-    if (!/^[1-9]\d?$/.test(m.quantite)) e[`mat-${k}`] = "Quantité entre 1 et 99.";
-    if (k === "AUTRE" && !m.precision.trim()) e["mat-AUTRE-precision"] = "Précisez le matériel demandé.";
+    if (!/^[1-9]\d?$/.test(m.quantite)) e[`mat-${k}`] = t("rh.errQuantite");
+    if (k === "AUTRE" && !m.precision.trim()) e["mat-AUTRE-precision"] = t("rh.errPrecision");
   }
   return e;
 }
@@ -66,6 +70,9 @@ export default function HRWorkflow() {
   const vue = useVue(ACTEUR);
   const utilisateurs = useUtilisateurs();
   const announce = useAnnounce();
+  const L = useLangue();
+  const { t } = L;
+  const ENTETE = entete(t);
   const formRef = useRef(null);
   const suiviRef = useRef(null);
   const [form, setForm] = useState(VIDE);
@@ -114,11 +121,11 @@ export default function HRWorkflow() {
   async function soumettre(e) {
     e.preventDefault();
     setErreurApi("");
-    const suivant = valider(form, aujourdhui);
+    const suivant = valider(form, aujourdhui, t);
     setErrors(suivant);
     const cles = Object.keys(suivant);
     if (cles.length) {
-      announce(`Le formulaire contient ${cles.length} erreur${cles.length > 1 ? "s" : ""}. La liste est en haut du formulaire.`, "warn");
+      announce(t("commun.erreursFormulaire", cles.length), "warn");
       formRef.current.querySelector(`#${P}${cles[0]}`)?.focus();
       return;
     }
@@ -141,11 +148,11 @@ export default function HRWorkflow() {
       setFiltre("all");
       setPays(null);
       setSelectionId(demande.id);
-      announce(`Demande envoyée pour ${nomComplet(demande.collaborateur)}. Statut : ${demande.libelleStatut}. L’IT et le manager sont prévenus.`);
+      announce(t("rh.envoyee", nomComplet(demande.collaborateur), L.statut(demande.statut)));
       requestAnimationFrame(() => suiviRef.current?.focus());
     } catch (err) {
       setErreurApi(err.message);
-      announce(`Demande refusée par le serveur : ${err.message}`, "warn");
+      announce(t("rh.refuseeServeur", L.tr(err.message)), "warn");
     } finally {
       setEnvoi(false);
     }
@@ -156,13 +163,13 @@ export default function HRWorkflow() {
   return (
     <ViewFrame
       {...ENTETE}
-      intro="Une seule saisie lance tout le parcours : l’IT vérifie le matériel et décide, puis active le compte ; le récapitulatif part au manager, au RH et à l’employé."
+      intro={t("rh.intro")}
       aside={
         <>
           <div className="figures">
-            <Figure value={bientot}>arrivée{bientot > 1 ? "s" : ""} en préparation dans les 14 jours</Figure>
+            <Figure value={bientot}>{t("rh.figBientot", bientot)}</Figure>
             <Figure value={bloquees} tone={bloquees ? "block" : undefined}>
-              demande{bloquees > 1 ? "s" : ""} bloquée{bloquees > 1 ? "s" : ""} (pause ou refus)
+              {t("rh.figBloquees", bloquees)}
             </Figure>
           </div>
           <SiteMap
@@ -174,53 +181,53 @@ export default function HRWorkflow() {
       }
     >
       <section className="sheet" aria-labelledby="rh-form-title">
-        <SheetHead id="rh-form-title" n="A" title="Nouvelle demande d’arrivée" sub="Les champs marqués d’un astérisque (*) sont obligatoires. Statut initial : « Envoyée »." />
+        <SheetHead id="rh-form-title" n="A" title={t("rh.formTitre")} sub={t("rh.formSub")} />
 
         <form ref={formRef} onSubmit={soumettre} noValidate>
-          <ErrorSummary errors={errors} labels={LIBELLES} idPrefix={P} />
+          <ErrorSummary errors={errors} labels={libelles(L)} idPrefix={P} />
           {erreurApi && (
             <p className="error-summary" role="alert">
-              <Icon name="alert" size={16} /> {erreurApi}
+              <Icon name="alert" size={16} /> {L.tr(erreurApi)}
             </p>
           )}
 
           <fieldset className="form-section">
-            <legend>Identité</legend>
+            <legend>{t("rh.identite")}</legend>
             <div className="fields">
-              <Field id={`${P}prenom`} label="Prénom" required error={errors.prenom}>
+              <Field id={`${P}prenom`} label={t("rh.prenom")} required error={errors.prenom}>
                 <input {...fieldProps(`${P}prenom`, errors.prenom)} aria-required="true" autoComplete="off" value={form.prenom} onChange={set("prenom")} />
               </Field>
-              <Field id={`${P}nom`} label="Nom" required error={errors.nom}>
+              <Field id={`${P}nom`} label={t("rh.nom")} required error={errors.nom}>
                 <input {...fieldProps(`${P}nom`, errors.nom)} aria-required="true" autoComplete="off" value={form.nom} onChange={set("nom")} />
               </Field>
-              <Field id={`${P}email`} label="E-mail professionnel" required error={errors.email} hint="Format : prenom.nom@flakt.example. Il servira à créer le compte." className="full">
+              <Field id={`${P}email`} label={t("rh.emailPro")} required error={errors.email} hint={t("rh.emailAide")} className="full">
                 <input {...fieldProps(`${P}email`, errors.email, true)} aria-required="true" type="email" autoComplete="off" value={form.email} onChange={set("email")} />
               </Field>
             </div>
           </fieldset>
 
           <fieldset className="form-section">
-            <legend>Poste</legend>
+            <legend>{t("commun.poste")}</legend>
             <div className="fields">
-              <Field id={`${P}poste`} label="Poste" required error={errors.poste} hint="Intitulé du poste, ex. Ingénieure R&D.">
+              <Field id={`${P}poste`} label={t("commun.poste")} required error={errors.poste} hint={t("rh.posteAide")}>
                 <input {...fieldProps(`${P}poste`, errors.poste, true)} aria-required="true" value={form.poste} onChange={set("poste")} />
               </Field>
-              <Field id={`${P}service`} label="Service (facultatif)" hint="Ex. Recherche, Maintenance.">
+              <Field id={`${P}service`} label={t("rh.service")} hint={t("rh.serviceAide")}>
                 <input {...fieldProps(`${P}service`, null, true)} value={form.service} onChange={set("service")} />
               </Field>
-              <Field id={`${P}pays`} label="Pays" required error={errors.pays} hint="Pays du site d’arrivée : il figure dans le récapitulatif.">
+              <Field id={`${P}pays`} label={t("commun.pays")} required error={errors.pays} hint={t("rh.paysAide")}>
                 <select {...fieldProps(`${P}pays`, errors.pays, true)} aria-required="true" value={form.pays} onChange={set("pays")}>
-                  <option value="">Choisir un pays…</option>
+                  <option value="">{t("rh.choisirPays")}</option>
                   {PAYS.map((p) => (
                     <option key={p.nom} value={p.nom}>
-                      {p.nom}
+                      {L.pays(p.nom)}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field id={`${P}managerId`} label="Manager" required error={errors.managerId} hint="Il recevra le récapitulatif d’activation et les rappels.">
+              <Field id={`${P}managerId`} label={t("commun.manager")} required error={errors.managerId} hint={t("rh.managerAide")}>
                 <select {...fieldProps(`${P}managerId`, errors.managerId, true)} aria-required="true" value={form.managerId} onChange={set("managerId")}>
-                  <option value="">Choisir un manager…</option>
+                  <option value="">{t("rh.choisirManager")}</option>
                   {managers.map((m) => (
                     <option key={m.id} value={m.id}>
                       {nomComplet(m)}
@@ -228,7 +235,7 @@ export default function HRWorkflow() {
                   ))}
                 </select>
               </Field>
-              <Field id={`${P}dateArrivee`} label="Date d’arrivée (premier jour)" required error={errors.dateArrivee} hint="Aujourd’hui ou plus tard.">
+              <Field id={`${P}dateArrivee`} label={t("rh.dateArriveeLong")} required error={errors.dateArrivee} hint={t("rh.dateAide")}>
                 <input
                   {...fieldProps(`${P}dateArrivee`, errors.dateArrivee, true)}
                   aria-required="true"
@@ -243,8 +250,8 @@ export default function HRWorkflow() {
 
           <Fieldset
             id={`${P}materiel`}
-            legend="Matériel"
-            hint={`Cochez le matériel à préparer (${nbMateriel} article${nbMateriel > 1 ? "s" : ""} choisi${nbMateriel > 1 ? "s" : ""}). L’IT vérifiera la disponibilité de chaque article.`}
+            legend={t("rh.materiel")}
+            hint={t("rh.materielAide", nbMateriel)}
             className="form-section"
           >
             <ul className="mat-grid">
@@ -254,15 +261,15 @@ export default function HRWorkflow() {
                   <li key={k} className={m.coche ? "is-on" : ""}>
                     <label className="check-row">
                       <input type="checkbox" checked={m.coche} onChange={setMat(k, "coche")} />
-                      <span>{libelle}</span>
+                      <span>{L.terme(libelle)}</span>
                     </label>
                     {m.coche && (
                       <div className="mat-extra">
-                        <Field id={`${P}mat-${k}`} label="Quantité" error={errors[`mat-${k}`]} className="qty">
+                        <Field id={`${P}mat-${k}`} label={t("rh.quantite")} error={errors[`mat-${k}`]} className="qty">
                           <input {...fieldProps(`${P}mat-${k}`, errors[`mat-${k}`])} type="number" min="1" max="99" inputMode="numeric" value={m.quantite} onChange={setMat(k, "quantite")} />
                         </Field>
                         {k === "AUTRE" && (
-                          <Field id={`${P}mat-AUTRE-precision`} label="Précision" required error={errors["mat-AUTRE-precision"]} hint="Ex. station d’accueil.">
+                          <Field id={`${P}mat-AUTRE-precision`} label={t("rh.precision")} required error={errors["mat-AUTRE-precision"]} hint={t("rh.precisionAide")}>
                             <input {...fieldProps(`${P}mat-AUTRE-precision`, errors["mat-AUTRE-precision"], true)} aria-required="true" value={m.precision} onChange={setMat(k, "precision")} />
                           </Field>
                         )}
@@ -276,7 +283,7 @@ export default function HRWorkflow() {
 
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={envoi}>
-              {envoi ? "Envoi…" : "Envoyer la demande à l’IT"} <Icon name="arrowRight" size={16} />
+              {envoi ? t("commun.envoi") : t("rh.envoyer")} <Icon name="arrowRight" size={16} />
             </button>
             <button
               className="btn btn-ghost"
@@ -287,28 +294,28 @@ export default function HRWorkflow() {
                 setErreurApi("");
               }}
             >
-              Effacer le formulaire
+              {t("rh.effacer")}
             </button>
           </div>
         </form>
       </section>
 
       <section className="sheet" aria-labelledby="rh-track-title">
-        <SheetHead id="rh-track-title" n="B" title="Suivi des demandes" sub={pays ? `Filtré sur : ${pays}` : "Tous les pays · mise à jour à chaque action"} />
+        <SheetHead id="rh-track-title" n="B" title={t("rh.suiviTitre")} sub={pays ? t("rh.filtreSur", L.pays(pays)) : t("rh.tousPays")} />
 
-        <div className="segmented" role="group" aria-label="Filtrer les demandes par état">
+        <div className="segmented" role="group" aria-label={t("rh.filtrerAria")}>
           {FILTRES.map((f) => (
             <button key={f.id} type="button" aria-pressed={filtre === f.id} onClick={() => setFiltre(f.id)}>
-              {f.label} ({demandes.filter((d) => f.match(d.statut) && dansPays(d)).length})
+              {t(`rh.f_${f.id}`)} ({demandes.filter((d) => f.match(d.statut) && dansPays(d)).length})
             </button>
           ))}
         </div>
 
         <div className="split">
           {liste.length === 0 ? (
-            <p className="empty">Aucune demande pour ce filtre.</p>
+            <p className="empty">{t("rh.aucuneFiltre")}</p>
           ) : (
-            <ul className="req-list" aria-label="Demandes">
+            <ul className="req-list" aria-label={t("rh.demandesAria")}>
               {liste.map((d) => (
                 <li key={d.id}>
                   <button
@@ -320,7 +327,7 @@ export default function HRWorkflow() {
                     <span className="req-main">
                       <b>{nomComplet(d.collaborateur)}</b>
                       <small>
-                        {d.collaborateur.poste} · {d.collaborateur.pays} · arrivée {relativeDays(diffDays(aujourdhui, d.dateArrivee))}
+                        {d.collaborateur.poste} · {L.pays(d.collaborateur.pays)} · {t("rh.arrivee", L.relativeDays(diffDays(aujourdhui, d.dateArrivee)))}
                       </small>
                     </span>
                     <StatusBadge status={d.statut} libelle={d.libelleStatut} motif={d.pause?.motif} anonymise={d.anonymise} />
@@ -336,10 +343,10 @@ export default function HRWorkflow() {
                 {nomComplet(selection.collaborateur)}
               </h3>
               <p className="detail-sub">
-                {selection.collaborateur.poste} · {selection.collaborateur.pays} · arrivée le {formatDate(selection.dateArrivee)}
+                {selection.collaborateur.poste} · {L.pays(selection.collaborateur.pays)} · {t("rh.arriveeLe", L.formatDate(selection.dateArrivee))}
               </p>
               <RequestTimeline acteur={ACTEUR} demande={selection} titreNiveau={4} />
-              <h4 className="mini-title">Matériel demandé</h4>
+              <h4 className="mini-title">{t("rh.materielDemande")}</h4>
               <MaterielList articles={selection.besoinMateriel} />
               {selection.recapitulatif && <Recapitulatif demande={selection} acteur={ACTEUR} titreNiveau={4} />}
             </div>

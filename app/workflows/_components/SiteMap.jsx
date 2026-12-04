@@ -3,6 +3,7 @@
 import { PAYS, paysInfo } from "../_lib/seed";
 import { localTime, useNow, utcOffset } from "../_lib/time";
 import StatusBadge from "./StatusBadge";
+import { useLangue } from "../_lib/i18n";
 
 const HUB = PAYS.find((p) => p.hub);
 
@@ -19,18 +20,20 @@ function flowPath(to) {
  * son nom accessible donne le nombre de demandes, le blocage éventuel et l'heure locale.
  * items : [{ pays, bloque, nom?, statut?, motif? }]
  */
-export default function SiteMap({ items, selected, onSelect, noun = "demande" }) {
+export default function SiteMap({ items, selected, onSelect }) {
+  const L = useLangue();
+  const { t } = L;
   const now = useNow();
   const duPays = (p) => items.filter((i) => i.pays === p);
-  const pluriel = (n) => `${n} ${noun}${n > 1 ? "s" : ""}`;
+  const pluriel = (n) => t("sites.demandes", n);
   const info = selected ? paysInfo(selected) : null;
   // Pays saisis hors liste (texte libre côté API) : boutons de repli sous le schéma.
-  const autres = [...new Set(items.map((i) => i.pays).filter((p) => p && !paysInfo(p)))].sort((a, b) => a.localeCompare(b, "fr"));
+  const autres = [...new Set(items.map((i) => i.pays).filter((p) => p && !paysInfo(p)))].sort((a, b) => L.pays(a).localeCompare(L.pays(b), L.lang));
 
   return (
     <figure className="sitemap">
       <h2 className="sr-only" id="flow-sites-title">
-        Demandes par site
+        {t("sites.titre")}
       </h2>
       <div className="map-canvas">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false" className="map-svg">
@@ -56,14 +59,14 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
                   type="button"
                   className={`map-node ${n ? "has-items" : ""} ${bloque ? "is-block" : ""} ${actif ? "is-selected" : ""}`}
                   aria-pressed={actif}
-                  aria-label={`${p.nom}, site de ${p.ville} : ${pluriel(n)}${bloque ? ", dont une bloquée" : ""}. ${localTime(p.tz, now)} heure locale, ${utcOffset(p.tz, now)}.`}
+                  aria-label={t("sites.nodeAria", L.pays(p.nom), L.ville(p.ville), pluriel(n), bloque, localTime(p.tz, now), utcOffset(p.tz, now))}
                   onClick={() => onSelect(actif ? null : p.nom)}
                 >
                   <span className="node-pin" aria-hidden="true">
                     {n || ""}
                   </span>
                   <span className="node-city" aria-hidden="true">
-                    {p.ville}
+                    {L.ville(p.ville)}
                     <small>{localTime(p.tz, now)}</small>
                   </span>
                 </button>
@@ -74,11 +77,11 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
       </div>
 
       {autres.length > 0 && (
-        <ul className="map-others" aria-label="Autres pays">
+        <ul className="map-others" aria-label={t("sites.autres")}>
           {autres.map((p) => (
             <li key={p}>
               <button type="button" className={`map-other ${selected === p ? "is-selected" : ""}`} aria-pressed={selected === p} onClick={() => onSelect(selected === p ? null : p)}>
-                {p} · {pluriel(duPays(p).length)}
+                {L.pays(p)} · {pluriel(duPays(p).length)}
               </button>
             </li>
           ))}
@@ -90,8 +93,8 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
           <div className="map-detail">
             <p className="map-detail-head">
               <b>
-                {info ? info.ville : selected}
-                {info && <span>, {selected}</span>}
+                {info ? L.ville(info.ville) : L.pays(selected)}
+                {info && <span>, {L.pays(selected)}</span>}
               </b>
               {info && (
                 <span className="mono">
@@ -101,7 +104,7 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
             </p>
             {info && <p className="map-tz mono">{info.tz}</p>}
             {duPays(selected).length === 0 ? (
-              <p className="map-empty">Aucune {noun} dans ce pays.</p>
+              <p className="map-empty">{t("sites.aucune")}</p>
             ) : (
               <ul className="map-list">
                 {duPays(selected)
@@ -115,11 +118,11 @@ export default function SiteMap({ items, selected, onSelect, noun = "demande" })
               </ul>
             )}
             <button type="button" className="link-btn" onClick={() => onSelect(null)}>
-              Voir tous les sites
+              {t("sites.tous")}
             </button>
           </div>
         ) : (
-          <p className="map-hint">Schéma non à l’échelle · sites de démonstration. Choisissez un site pour filtrer la liste et voir son heure locale.</p>
+          <p className="map-hint">{t("sites.aide")}</p>
         )}
       </figcaption>
     </figure>

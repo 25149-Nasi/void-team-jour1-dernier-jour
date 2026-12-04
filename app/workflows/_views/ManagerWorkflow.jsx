@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { agir, useAnnotations, useBoitesMail, useManagerCourant, useUtilisateurs, useVue } from "../_lib/store";
 import { annoter, basculerChecklist } from "../_lib/annotations";
-import { LIBELLES_NOTIFICATION, MANAGERS_DEMO, NOMS_DEMO, acteurManager, nomComplet } from "../_lib/contrat";
+import { MANAGERS_DEMO, NOMS_DEMO, acteurManager, nomComplet } from "../_lib/contrat";
 import { MANAGER_CHECKLIST, paysInfo } from "../_lib/seed";
-import { formatDate, formatDateTime, jourUTC } from "../_lib/dates";
+import { jourUTC } from "../_lib/dates";
+import { useLangue } from "../_lib/i18n";
 import Field, { fieldProps } from "../_components/Field";
 import StatusBadge from "../_components/StatusBadge";
 import Recapitulatif from "../_components/Recapitulatif";
@@ -14,13 +15,15 @@ import ViewFrame, { Figure, SheetHead, ViewSkeleton } from "../_components/ViewF
 import { useAnnounce } from "../_components/Announcer";
 import Icon from "../_components/Icon";
 
-const ENTETE = { index: "3", kicker: "Accueil · espace manager", title: "Accueillir son équipe et suivre les départs" };
+// En-tête traduit dans le composant (clés manager.kicker / manager.titre).
+const entete = (t) => ({ index: "3", kicker: t("manager.kicker"), title: t("manager.titre") });
 const ALERTES = ["RAPPEL_FERMETURE", "SUIVI_BOITE_MAIL", "BOITE_MAIL_FERMEE", "GUIDE_TERMINE"];
 
 function ChoixManager({ managerId, onChange }) {
+  const { t } = useLangue();
   return (
     <div className="ctl">
-      <label htmlFor="flow-manager-select">Manager de démo affiché</label>
+      <label htmlFor="flow-manager-select">{t("manager.choixManager")}</label>
       <select id="flow-manager-select" value={managerId} onChange={(e) => onChange(e.target.value)} aria-describedby="flow-manager-hint">
         {MANAGERS_DEMO.map((id) => (
           <option key={id} value={id}>
@@ -29,9 +32,66 @@ function ChoixManager({ managerId, onChange }) {
         ))}
       </select>
       <p className="hint" id="flow-manager-hint">
-        Chaque manager ne voit que son équipe.
+        {t("manager.choixAide")}
       </p>
     </div>
+  );
+}
+
+/** Prochaine action du manager pour la personne sélectionnée (affichage seulement). */
+function prochaineEtape(confirme, faits, L) {
+  const { t } = L;
+  if (!confirme) return t("manager.pConfirmer");
+  const reste = MANAGER_CHECKLIST.find((c) => !faits.includes(c.id));
+  if (!reste) return t("manager.pPret");
+  const label = L.checklist(reste.id);
+  return t("manager.pPreparer", `${label.charAt(0).toLowerCase()}${label.slice(1)}`);
+}
+
+/** Fiche résumé de la personne sélectionnée, dans la colonne bleu nuit. */
+function ResumeSelection({ demande, confirme, faits }) {
+  const L = useLangue();
+  const { t } = L;
+  return (
+    <section className="mgr-resume" aria-labelledby="mgr-resume-titre">
+      <h2 id="mgr-resume-titre" className="side-title">
+        {t("manager.selection")}
+      </h2>
+      {!demande ? (
+        <p className="mgr-resume-vide">{t("manager.aucunRecu")}</p>
+      ) : (
+        <>
+          <p className="mgr-resume-nom">{nomComplet(demande.collaborateur)}</p>
+          <p className="mgr-resume-poste">
+            {demande.collaborateur.poste} · {t("manager.arriveeLe", L.formatDate(demande.dateArrivee))}
+          </p>
+          <dl className="mgr-resume-spec">
+            <div>
+              <dt>{t("commun.statut")}</dt>
+              <dd>
+                <StatusBadge status={demande.statut} libelle={demande.libelleStatut} motif={demande.pause?.motif} anonymise={demande.anonymise} className="on-dark" />
+              </dd>
+            </div>
+            <div>
+              <dt>{t("manager.recapDt")}</dt>
+              <dd>{confirme ? t("manager.receptionOk") : t("manager.aConfirmer")}</dd>
+            </div>
+            <div>
+              <dt>{t("manager.prepaDt")}</dt>
+              <dd>
+                {t("manager.prepaDd", faits.length, MANAGER_CHECKLIST.length)}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("manager.prochaineDt")}</dt>
+              <dd className="mgr-resume-next">
+                <Icon name="arrowRight" size={16} /> {prochaineEtape(confirme, faits, L)}
+              </dd>
+            </div>
+          </dl>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -43,6 +103,9 @@ export default function ManagerWorkflow() {
   const boites = useBoitesMail(acteur);
   const annotations = useAnnotations();
   const announce = useAnnounce();
+  const L = useLangue();
+  const { t } = L;
+  const ENTETE = entete(t);
   const [selectionId, setSelectionId] = useState(null);
   const [vu, setVu] = useState(false);
   const [note, setNote] = useState("");
@@ -79,14 +142,14 @@ export default function ManagerWorkflow() {
       await agir((api) => api.marquerNotificationLue(acteur, n.id));
       announce(message, "info");
     } catch (e) {
-      announce(e.message, "warn");
+      announce(L.tr(e.message), "warn");
     }
   }
 
   async function confirmer(e) {
     e.preventDefault();
     if (!vu) {
-      setErreur("Cochez cette case pour confirmer la réception du récapitulatif.");
+      setErreur(t("manager.errCocher"));
       vuRef.current?.focus();
       return;
     }
@@ -95,12 +158,10 @@ export default function ManagerWorkflow() {
       await agir((api) => api.marquerNotificationLue(acteur, choix.notif.id));
       if (note.trim()) annoter(demande.id, { noteManager: note.trim() });
       const reste = MANAGER_CHECKLIST.length - faits.length;
-      announce(
-        `Récapitulatif de ${nomComplet(demande.collaborateur)} confirmé.${reste ? ` ${reste} élément${reste > 1 ? "s" : ""} d’accueil encore à préparer.` : " Tout est prêt pour le premier jour."}`,
-      );
+      announce(t("manager.confirmeOk", nomComplet(demande.collaborateur), reste));
       reinitialiserFormulaire();
     } catch (err) {
-      announce(err.message, "warn");
+      announce(L.tr(err.message), "warn");
     } finally {
       setEnvoi(false);
     }
@@ -109,7 +170,8 @@ export default function ManagerWorkflow() {
   return (
     <ViewFrame
       {...ENTETE}
-      intro="L’IT a activé le compte : relisez le récapitulatif (identifiant, accès, prochaines étapes), préparez l’accueil, suivez le guide de l’employé. Avant un départ, vous recevez le rappel J-7."
+      className="frame-manager"
+      intro={t("manager.intro")}
       aside={
         <>
           <ChoixManager
@@ -118,15 +180,16 @@ export default function ManagerWorkflow() {
               setManagerId(id);
               setSelectionId(null);
               reinitialiserFormulaire();
-              announce(`Vous consultez maintenant l’espace de ${NOMS_DEMO[id]}.`, "info");
+              announce(t("manager.changeManager", NOMS_DEMO[id]), "info");
             }}
           />
+          <ResumeSelection demande={demande} confirme={Boolean(choix?.notif.lue)} faits={faits} />
           <div className="figures">
-            <Figure value={aConfirmer.length}>récapitulatif{aConfirmer.length > 1 ? "s" : ""} à confirmer</Figure>
+            <Figure value={aConfirmer.length}>{t("manager.figRecaps", aConfirmer.length)}</Figure>
             <Figure value={rappels.length} tone={rappels.length ? "block" : undefined}>
-              rappel{rappels.length > 1 ? "s" : ""} J-7 de fermeture non lu{rappels.length > 1 ? "s" : ""}
+              {t("manager.figRappels", rappels.length)}
             </Figure>
-            <Figure value={enPreparation.length}>arrivée{enPreparation.length > 1 ? "s" : ""} en préparation chez l’IT</Figure>
+            <Figure value={enPreparation.length}>{t("manager.figPrepa", enPreparation.length)}</Figure>
           </div>
           {demande && info && arriveeAVenir(aujourdhui, demande.dateArrivee) && (
             <WelcomeWeather key={`${info.nom}-${demande.dateArrivee}`} site={{ id: info.nom, city: info.ville, tz: info.tz, lat: info.lat, lon: info.lon }} date={demande.dateArrivee} />
@@ -135,9 +198,9 @@ export default function ManagerWorkflow() {
       }
     >
       <section className="sheet" aria-labelledby="mgr-alert-title">
-        <SheetHead id="mgr-alert-title" n="A" title="Rappels et alertes" sub="Rappels J-7 avant fermeture, suivi des boîtes mail, guides terminés." />
+        <SheetHead id="mgr-alert-title" n="A" title={t("manager.alertesTitre")} sub={t("manager.alertesSub")} />
         {alertes.length === 0 ? (
-          <p className="empty">Aucune alerte non lue.</p>
+          <p className="empty">{t("manager.aucuneAlerte")}</p>
         ) : (
           <ul className="alert-list">
             {alertes.map((n) => (
@@ -145,12 +208,12 @@ export default function ManagerWorkflow() {
                 <Icon name={n.type === "RAPPEL_FERMETURE" ? "bell" : n.type === "GUIDE_TERMINE" ? "check" : "mail"} size={18} />
                 <div>
                   <p>
-                    <b>{LIBELLES_NOTIFICATION[n.type]}</b> · <time dateTime={n.creeLe}>{formatDateTime(n.creeLe)}</time>
+                    <b>{L.typeNotif(n.type)}</b> · <time dateTime={n.creeLe}>{L.formatDateTime(n.creeLe)}</time>
                   </p>
-                  <p>{n.message}</p>
+                  <p>{L.tr(n.message)}</p>
                 </div>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => marquer(n, "Alerte marquée comme lue.")}>
-                  Marquer comme lue<span className="sr-only"> : {n.message}</span>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => marquer(n, t("manager.alerteLue"))}>
+                  {t("commun.marquerLue")}<span className="sr-only"> : {L.tr(n.message)}</span>
                 </button>
               </li>
             ))}
@@ -159,11 +222,11 @@ export default function ManagerWorkflow() {
       </section>
 
       <section className="sheet" aria-labelledby="mgr-recap-list-title">
-        <SheetHead id="mgr-recap-list-title" n="B" title="Récapitulatifs reçus" sub={`Équipe de ${NOMS_DEMO[managerId]}`} />
+        <SheetHead id="mgr-recap-list-title" n="B" title={t("manager.recapsTitre")} sub={t("manager.equipeDe", NOMS_DEMO[managerId])} />
         {recaps.length === 0 ? (
-          <p className="empty">Aucun récapitulatif pour le moment. Il arrive dès que l’IT active le compte d’un membre de votre équipe.</p>
+          <p className="empty">{t("manager.aucunRecap")}</p>
         ) : (
-          <ul className="req-list inline-list" aria-label="Récapitulatifs">
+          <ul className="req-list inline-list" aria-label={t("manager.recapsAria")}>
             {recaps.map(({ notif, demande: d }) => (
               <li key={notif.id}>
                 <button
@@ -178,10 +241,10 @@ export default function ManagerWorkflow() {
                   <span className="req-main">
                     <b>{nomComplet(d.collaborateur)}</b>
                     <small>
-                      {d.collaborateur.poste} · reçu le {formatDateTime(notif.creeLe)}
+                      {d.collaborateur.poste} · {t("manager.recuLe", L.formatDateTime(notif.creeLe))}
                     </small>
                   </span>
-                  <span className={`tag ${notif.lue ? "tag-done" : "tag-todo"}`}>{notif.lue ? "✓ Confirmé" : "● À confirmer"}</span>
+                  <span className={`tag ${notif.lue ? "tag-done" : "tag-todo"}`}>{notif.lue ? t("manager.confirme") : t("manager.aConfirmer")}</span>
                 </button>
               </li>
             ))}
@@ -192,58 +255,70 @@ export default function ManagerWorkflow() {
           <div className="detail detail-wide">
             <h3 className="detail-title">{nomComplet(demande.collaborateur)}</h3>
             <p className="detail-sub">
-              <StatusBadge status={demande.statut} libelle={demande.libelleStatut} motif={demande.pause?.motif} anonymise={demande.anonymise} /> {demande.annonce}
+              <StatusBadge status={demande.statut} libelle={demande.libelleStatut} motif={demande.pause?.motif} anonymise={demande.anonymise} /> {L.tr(demande.annonce)}
             </p>
             <Recapitulatif demande={demande} acteur={acteur} titreNiveau={4} />
 
-            <fieldset className="fieldset">
-              <legend>
-                Préparation de l’accueil ({faits.length} sur {MANAGER_CHECKLIST.length})
+            <fieldset className="fieldset mgr-bloc">
+              <legend className="mgr-bloc-titre">
+                {t("manager.preparation", faits.length, MANAGER_CHECKLIST.length)}
               </legend>
               <p className="hint" id="mgr-check-hint">
-                Enregistrée automatiquement sur cet appareil.
+                {t("manager.enregistreeAuto")}
               </p>
               {MANAGER_CHECKLIST.map((c) => (
                 <label key={c.id} className="check-row">
                   <input type="checkbox" aria-describedby="mgr-check-hint" checked={faits.includes(c.id)} onChange={() => basculerChecklist(demande.id, c.id)} />
-                  <span>{c.label}</span>
+                  <span>{L.checklist(c.id)}</span>
                 </label>
               ))}
             </fieldset>
 
             {choix.notif.lue ? (
               <p className="callout callout-done">
-                <Icon name="check" size={18} /> Réception du récapitulatif confirmée.
-                {annotations?.[demande.id]?.noteManager && ` Note : ${annotations[demande.id].noteManager}`}
+                <Icon name="check" size={18} /> {t("manager.receptionConfirmee")}
+                {annotations?.[demande.id]?.noteManager && t("manager.note", annotations[demande.id].noteManager)}
               </p>
             ) : (
-              <form onSubmit={confirmer} noValidate className="recap-form">
-                <label className={`check-row ack ${erreur ? "has-error" : ""}`}>
-                  <input
-                    ref={vuRef}
-                    type="checkbox"
-                    checked={vu}
-                    aria-describedby={erreur ? "mgr-ack-erreur" : undefined}
-                    aria-invalid={erreur ? true : undefined}
-                    onChange={(e) => {
-                      setVu(e.target.checked);
-                      setErreur("");
-                    }}
-                  />
-                  <span>J’ai lu ce récapitulatif et je remettrai l’identifiant au collaborateur le premier jour.</span>
-                </label>
-                {erreur && (
-                  <p className="error" id="mgr-ack-erreur">
-                    <Icon name="alert" size={14} /> {erreur}
+              <form onSubmit={confirmer} noValidate className="recap-form mgr-form">
+                <div className="mgr-bloc">
+                  <h4 className="mgr-bloc-titre">{t("manager.confirmationTitre")}</h4>
+                  <label className={`check-row ack ${erreur ? "has-error" : ""}`}>
+                    <input
+                      ref={vuRef}
+                      type="checkbox"
+                      checked={vu}
+                      aria-describedby={erreur ? "mgr-ack-erreur" : undefined}
+                      aria-invalid={erreur ? true : undefined}
+                      onChange={(e) => {
+                        setVu(e.target.checked);
+                        setErreur("");
+                      }}
+                    />
+                    <span>{t("manager.jaiLu")}</span>
+                  </label>
+                  {erreur && (
+                    <p className="error" id="mgr-ack-erreur">
+                      <Icon name="alert" size={14} /> {erreur}
+                    </p>
+                  )}
+                </div>
+                <div className="mgr-bloc">
+                  <h4 className="mgr-bloc-titre">{t("manager.noteTitre")}</h4>
+                  <Field id="mgr-note" label={t("manager.noteLabel")} hint={t("manager.noteAide")}>
+                    <textarea {...fieldProps("mgr-note", null, true)} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+                  </Field>
+                </div>
+                <div className="mgr-bloc mgr-bloc-action">
+                  <h4 className="mgr-bloc-titre">{t("manager.validerTitre")}</h4>
+                  <p className="hint" id="mgr-valider-hint">
+                    {t("manager.validerAide")}
                   </p>
-                )}
-                <Field id="mgr-note" label="Note d’accueil (facultatif)" hint="Ex. parrain désigné, réunion d’équipe le mardi.">
-                  <textarea {...fieldProps("mgr-note", null, true)} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-                </Field>
-                <div className="form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={envoi}>
-                    <Icon name="check" size={16} /> {envoi ? "Envoi…" : "Confirmer la réception"}
-                  </button>
+                  <div className="form-actions">
+                    <button type="submit" className="btn btn-primary" disabled={envoi} aria-describedby="mgr-valider-hint">
+                      <Icon name="check" size={16} /> {envoi ? t("commun.envoi") : t("manager.confirmer")}
+                    </button>
+                  </div>
                 </div>
               </form>
             )}
@@ -252,20 +327,22 @@ export default function ManagerWorkflow() {
       </section>
 
       <section className="sheet" aria-labelledby="mgr-mail-title">
-        <SheetHead id="mgr-mail-title" n="C" title="Suivi des boîtes mail après départ" sub="Boîtes mail de votre équipe suivies après la fermeture du compte." />
+        <SheetHead id="mgr-mail-title" n="C" title={t("manager.boitesTitre")} sub={t("manager.boitesSub")} />
         {!boites ? (
-          <p className="hint">Chargement…</p>
+          <p className="hint">{t("commun.chargement")}</p>
         ) : boites.erreur ? (
           <p className="hint">{boites.erreur}</p>
         ) : boites.valeur.length === 0 ? (
-          <p className="empty">Aucun départ dans votre équipe.</p>
+          <p className="empty">{t("manager.aucunDepart")}</p>
         ) : (
-          <ul className="mini-list">
+          <ul className="mini-list mgr-list">
             {boites.valeur.map((b) => (
               <li key={b.demandeId}>
-                <span>
-                  <b>{nomComplet(b.collaborateur)}</b> — boîte mail <b>{b.libelleEtatBoiteMail.toLowerCase()}</b>
-                  <small>{b.annonce}</small>
+                <span className="mgr-list-texte">
+                  <span>
+                    <b>{nomComplet(b.collaborateur)}</b> — {t("manager.boite")} <b>{(L.etatBoite(b.etatBoiteMail) ?? b.libelleEtatBoiteMail ?? "").toLowerCase()}</b>
+                  </span>
+                  <small className="mgr-desc">{L.tr(b.annonce)}</small>
                 </span>
                 <StatusBadge status={b.statut} libelle={b.libelleStatut} motif={b.pause?.motif} />
               </li>
@@ -275,18 +352,21 @@ export default function ManagerWorkflow() {
       </section>
 
       <section className="sheet" aria-labelledby="mgr-team-title">
-        <SheetHead id="mgr-team-title" n="D" title="Votre équipe" sub="État de chaque demande, en texte." />
+        <SheetHead id="mgr-team-title" n="D" title={t("manager.equipeTitre")} sub={t("manager.equipeSub")} />
         {equipe.length === 0 ? (
-          <p className="empty">Aucun membre d’équipe.</p>
+          <p className="empty">{t("manager.aucunMembre")}</p>
         ) : (
-          <ul className="mini-list">
+          <ul className="team-cards" aria-label={t("manager.membresAria")}>
             {equipe.map((d) => (
-              <li key={d.id}>
-                <span>
-                  <b>{nomComplet(d.collaborateur)}</b> · {d.collaborateur.poste} ·{" "}
-                  {d.depart ? `fermeture le ${formatDate(d.depart.dateFermeture)}` : `arrivée le ${formatDate(d.dateArrivee)}`}
-                  <small>{d.annonce}</small>
-                </span>
+              <li key={d.id} className="team-card">
+                <div className="team-card-texte">
+                  <p className="team-card-nom">{nomComplet(d.collaborateur)}</p>
+                  <p className="team-card-meta">
+                    {d.collaborateur.poste} ·{" "}
+                    {d.depart ? t("manager.fermetureLe", L.formatDate(d.depart.dateFermeture)) : t("manager.arriveeLe", L.formatDate(d.dateArrivee))}
+                  </p>
+                  {d.annonce && <p className="mgr-desc">{L.tr(d.annonce)}</p>}
+                </div>
                 <StatusBadge status={d.statut} libelle={d.libelleStatut} motif={d.pause?.motif} anonymise={d.anonymise} />
               </li>
             ))}

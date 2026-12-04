@@ -1,6 +1,7 @@
 "use client";
 
 import { libelleStatut, motifLisible } from "../_lib/presentation";
+import { useLangue } from "../_lib/i18n";
 
 /*
  * Statut d'une demande : toujours un mot (libellé de l'API) + un symbole,
@@ -26,16 +27,18 @@ export function libelleAffiche(status, libelle, motif) {
 }
 
 /** status / libelle / motif : champs statut, libelleStatut et pause.motif de la Demande (API.md). */
-export default function StatusBadge({ status, libelle, motif, anonymise = false }) {
+// libelle (texte de l'API) est remplacé par le libellé traduit du code de statut.
+export default function StatusBadge({ status, libelle, motif, anonymise = false, className = "" }) {
+  const L = useLangue();
   const t = TONS[status] ?? { tone: "muted", glyph: "•" };
   return (
-    <span className={`badge badge-${t.tone}`}>
+    <span className={`badge badge-${t.tone} ${className}`.trim()}>
       <span className="badge-glyph" aria-hidden="true">
         {t.glyph}
       </span>
-      <span className="sr-only">Statut : </span>
-      {libelleAffiche(status, libelle, motif)}
-      {anonymise && " · données anonymisées"}
+      <span className="sr-only">{L.t("commun.statutPrefixe")}</span>
+      {L.libelleAffiche(status, motif)}
+      {anonymise && L.t("statuts.anonymisees")}
     </span>
   );
 }
