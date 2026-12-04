@@ -157,7 +157,7 @@ départ, des données personnelles conservées sans limite de durée.
         \code{prenom.nom}) et la demande passe \textbf{Compte actif}. Un
         récapitulatif (identifiant, accès accordés, matériel remis, prochaines
         étapes) est envoyé au manager, aux RH et à l'employé, qui dispose d'un
-        guide de prise en main en cinq étapes.
+        guide de prise en main en cinq étapes (tableau~\ref{tab:guide}).
   \item \textbf{Départ} : le RH ou le manager programme la date de fermeture,
         la durée de conservation des données et le suivi de la boîte mail. Sept
         jours avant, un rappel automatique part à l'IT et au manager.
@@ -169,6 +169,30 @@ départ, des données personnelles conservées sans limite de durée.
         \og Utilisateur supprimé \fg{}. Seul l'historique des statuts est
         conservé.
 \end{enumerate}
+
+Le guide de prise en main explique l'application au nouvel employé. Ses cinq
+étapes sont définies dans \code{ETAPES\_GUIDE} (\code{lib/constantes.js}),
+avec les mêmes identifiants et textes que la page du guide du Membre 3. Chaque
+étape terminée compte pour 20\,\% ; quand les cinq sont terminées (5/5,
+100\,\%), le manager reçoit une notification \code{GUIDE\_TERMINE}, une seule
+fois.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{cll}
+    \toprule
+    \textbf{Ordre} & \textbf{Identifiant} & \textbf{Titre} \\
+    \midrule
+    1 & \code{dashboard} & Utiliser le tableau de bord \\
+    2 & \code{profil} & Accéder à son profil \\
+    3 & \code{demandes} & Consulter ses demandes \\
+    4 & \code{notifications} & Consulter les notifications \\
+    5 & \code{fonctionnalites} & Découvrir les principales fonctionnalités \\
+    \bottomrule
+  \end{tabular}
+  \caption{Les cinq étapes du guide de prise en main}
+  \label{tab:guide}
+\end{table}
 
 \subsection{Statuts et transitions}
 
@@ -226,10 +250,12 @@ transition absente du tableau ci-dessous est refusée par l'API (code 409).
 \section{Couverture des exigences EX-01 à EX-06}
 % ---------------------------------------------------------------------------
 
-La colonne \og Backend \fg{} indique ce qui est vérifiable dans le code de la
-branche \code{membre1-backend}. Les écrans des parcours (Membre 2) sont sur la
-branche \code{membre2-frontend-workflows}, qui n'est pas encore fusionnée dans
-\code{main} au moment de la rédaction.
+La colonne \og Backend \fg{} indique ce qui est vérifiable dans les routes
+\code{/api}. La colonne \og Écrans \fg{} indique ce qui est présent dans les
+écrans des parcours du Membre 2 (\code{app/workflows/} : RH, IT, Manager,
+Départ), fusionnés dans \code{main}. La page du guide et le travail
+d'accessibilité du Membre 3 sont sur la branche \code{membre3-accessibilite},
+qui n'est pas encore fusionnée au moment de la rédaction.
 
 \begin{table}[H]
   \centering
@@ -238,11 +264,11 @@ branche \code{membre2-frontend-workflows}, qui n'est pas encore fusionnée dans
     \toprule
     \textbf{Exigence} & \textbf{Ce qui la couvre} & \textbf{Backend} & \textbf{Écrans} \\
     \midrule
-    EX-01 Arrivée & \code{POST /api/demandes} (formulaire RH avec pays et besoin matériel), \code{PATCH /api/demandes/[id]/materiel}, pause avec motif et demande d'investissement, reprise, validation, refus & \checkmark & \acompleter \\
-    EX-02 Suivi & \code{GET /api/demandes} et \code{GET /api/demandes/[id]} avec l'historique complet ; notification \code{CHANGEMENT\_STATUT} à chaque étape & \checkmark & \acompleter \\
-    EX-03 Activation & Objet \code{recapitulatif} notifié au manager, aux RH et à l'employé ; guide en cinq étapes (\code{GET}/\code{PATCH /api/guide}) & \checkmark & \acompleter \\
-    EX-04 Départ et RGPD & Date de fermeture, conservation \code{STANDARD} (30 j) ou \code{LONGUE} (90 j), suivi de la boîte mail, rappel J-7, fermeture et anonymisation automatiques (\code{POST /api/taches/echeances}) & \checkmark & \acompleter \\
-    EX-05 Accessibilité & Libellés et annonces \code{aria-live} produits par l'API ; lien d'évitement, \code{aria-pressed}, focus visible dans le panneau de démo & \checkmark & \acompleter \\
+    EX-01 Arrivée & \code{POST /api/demandes} (formulaire RH avec pays et besoin matériel), \code{PATCH /api/demandes/[id]/materiel}, pause avec motif et demande d'investissement, reprise, validation, refus. Écrans : formulaire RH, vérification du matériel et décisions de l'IT & \checkmark & \checkmark \\
+    EX-02 Suivi & \code{GET /api/demandes} et \code{GET /api/demandes/[id]} avec l'historique complet ; notification \code{CHANGEMENT\_STATUT} à chaque étape. Écrans : frise de suivi (\code{RequestTimeline}) & \checkmark & \checkmark \\
+    EX-03 Activation & Objet \code{recapitulatif} notifié au manager, aux RH et à l'employé ; guide en cinq étapes (\code{GET}/\code{PATCH /api/guide}). Écrans : récapitulatif et progression du guide côté manager ; page du guide de l'employé sur la branche du Membre 3 & \checkmark & \acompleter \\
+    EX-04 Départ et RGPD & Date de fermeture, conservation \code{STANDARD} (30 j) ou \code{LONGUE} (90 j), suivi de la boîte mail, rappel J-7, fermeture et anonymisation automatiques (\code{POST /api/taches/echeances}). Écrans : formulaire de départ & \checkmark & \checkmark \\
+    EX-05 Accessibilité & Libellés et annonces \code{aria-live} produits par l'API ; lien d'évitement, \code{aria-pressed}, focus visible, dialogues natifs, statut en icône + mot (section~\ref{sec:accessibilite}). Tests clavier, contraste et lecteur d'écran à faire & \checkmark & \acompleter \\
     EX-06 Justification & Section \og Nos choix de conception \fg{} du \code{README.md} ; section~\ref{sec:choix} de ce rapport & -- & \checkmark \\
     \bottomrule
   \end{tabularx}
@@ -251,6 +277,7 @@ branche \code{membre2-frontend-workflows}, qui n'est pas encore fusionnée dans
 
 % ---------------------------------------------------------------------------
 \section{Accessibilité}
+\label{sec:accessibilite}
 % ---------------------------------------------------------------------------
 
 L'accessibilité est le thème du défi. Voici ce qui est en place dans le code.
@@ -297,8 +324,26 @@ Dans \code{app/layout.js} et \code{components/DemoPanel.jsx} :
   \item interface en deux langues, français et anglais.
 \end{itemize}
 
-Recommandation donnée aux écrans : afficher \code{libelleStatut} avec une
-icône, jamais la couleur seule.
+Dans les écrans des parcours (\code{app/workflows/}) :
+
+\begin{itemize}
+  \item statut toujours affiché avec un symbole et un mot
+        (\code{StatusBadge}), jamais par la couleur seule ; le symbole est
+        masqué aux lecteurs d'écran (\code{aria-hidden}), qui lisent
+        \og Statut : En pause \fg{} ;
+  \item une zone \code{aria-live="polite"} unique (\code{Announcer}) qui
+        annonce le résultat de chaque action ; le son et la vibration,
+        facultatifs et désactivés par défaut, ne font que doubler ce message ;
+  \item frise de suivi (\code{RequestTimeline}) avec annonce \code{aria-live} ;
+  \item dialogue de motif (pause, refus) construit sur l'élément natif
+        \code{<dialog>} ouvert avec \code{showModal()}, qui se ferme avec
+        Échap ;
+  \item champs de formulaire liés à leur aide et à leur erreur
+        (\code{aria-describedby}, \code{aria-invalid}) ; les erreurs renvoyées
+        par l'API sont annoncées avec \code{role="alert"} ;
+  \item contour \code{:focus-visible} sur les éléments interactifs et respect
+        de \code{prefers-reduced-motion}.
+\end{itemize}
 
 \subsection{À vérifier sur la version finale}
 
@@ -390,6 +435,7 @@ les données. Si l'API ne répond pas, il bascule sur des données locales
     \code{lib/api.js} & Enveloppe commune des routes (\code{routeApi}) : contrôle de l'acteur et format d'erreur \\
     \code{app/api/**/route.js} & Routes fines qui appellent \code{lib/} \\
     \code{lib/store.jsx}, \code{lib/adaptateurApi.js} & Mode Démo : état partagé des écrans, branché sur l'API \\
+    \code{app/workflows/} & Écrans des parcours RH, IT, Manager et Départ (Membre 2) \\
     \bottomrule
   \end{tabularx}
   \caption{Modules principaux}
@@ -519,8 +565,17 @@ En local :
 \begin{lstlisting}
 npm install
 npm run dev
-# puis ouvrir http://localhost:3000
+# puis ouvrir http://localhost:3000/workflows
 \end{lstlisting}
+
+Les écrans des parcours sont sous \code{/workflows} (\code{/workflows/rh},
+\code{/workflows/it}, \code{/workflows/manager}, \code{/workflows/depart}) ;
+la page d'accueil \code{/} est encore celle créée par défaut par Next.js. Par
+défaut, ces écrans utilisent un backend simulé dans le navigateur
+(\code{app/workflows/\_lib/backend-local.js}) ; pour qu'ils appellent les
+vraies routes \code{/api}, il faut lancer l'application avec
+\code{NEXT\_PUBLIC\_FLOW\_SOURCE=api}. Réglage utilisé pour le site déployé :
+\acompleter
 
 \subsection{Comptes de test}
 
@@ -547,7 +602,7 @@ par les en-têtes \code{x-role} et \code{x-user-id} pour l'API.
 Demandes de départ : Emma Moreau, Suède (Envoyée) ; Nicolas Garcia, France (En
 pause, ordinateur indisponible, demande d'achat) ; Chloé Roux, Allemagne
 (Refusée) ; Léa Fontaine, France (Départ programmé, conservation longue) ;
-Lucas Petit, Maroc (Compte actif, guide commencé).
+Lucas Petit, Maroc (Compte actif, guide commencé : 2 étapes sur 5).
 
 \subsection{Scénario en 5 minutes}
 
@@ -599,8 +654,10 @@ Invoke-RestMethod http://localhost:3000/api/simuler/rappel-j7 -Method Post -Head
 \subsection{Tests automatiques}
 
 Avec le serveur lancé, \code{npm run test:api} exécute
-\code{scripts/tester-api.mjs}, qui teste toutes les routes (111 vérifications
-selon \code{API.md}). \code{npm run test:adaptateur} teste la traduction entre
+\code{scripts/tester-api.mjs}, qui teste toutes les routes : 121 vérifications,
+toutes réussies lors du dernier passage. Pour le guide, le script vérifie la
+progression étape par étape, de 1/5 (20\,\%) à 5/5 (100\,\%), et que le
+manager est prévenu une seule fois à la fin. \code{npm run test:adaptateur} teste la traduction entre
 le format des écrans et celui de l'API.
 
 \subsection{Réinitialisation}
@@ -629,8 +686,14 @@ le format des écrans et celui de l'API.
   \item \textbf{Base en un seul document} : toute la base est un seul objet
         JSON, avec un verrou pour les écritures. Cela suffit pour la démo ;
         une vraie base de données serait nécessaire à plus grande échelle.
-  \item \textbf{Écrans non fusionnés} : les écrans des parcours sont sur une
-        branche séparée au moment de la rédaction. \acompleter
+  \item \textbf{Travail du Membre 3 non fusionné} : la page du guide et le
+        travail d'accessibilité sont encore sur la branche
+        \code{membre3-accessibilite} au moment de la rédaction. \acompleter
+  \item \textbf{Deux backends côté écrans} : les écrans des parcours gardent
+        une copie des règles (\code{app/workflows/\_lib/contrat.js}) pour leur
+        backend simulé. Cette copie contient encore les six anciennes étapes du
+        guide ; elle peut être remplacée par un import de
+        \code{lib/constantes.js}, ou supprimée en passant les écrans sur l'API.
   \item \textbf{README à mettre à jour} : il indique encore un stockage dans le
         navigateur (localStorage), alors que le Mode Démo passe maintenant par
         l'API, avec un secours local seulement si elle ne répond pas.
@@ -670,8 +733,8 @@ Chaque membre travaille sur sa propre branche :
 \end{itemize}
 
 Le travail est intégré dans \code{main} par des pull requests sur GitHub
-(trois fusionnées au moment de la rédaction : deux pour le Mode Démo, une pour
-le backend). Le contrat \code{API.md} sert de point de rencontre entre le
+(cinq fusionnées au moment de la rédaction : deux pour le Mode Démo, deux pour
+le backend et une pour les écrans des parcours). Le contrat \code{API.md} sert de point de rencontre entre le
 backend et les écrans, et \code{docs/modifs-equipe.md} liste les adaptations
 demandées aux autres membres quand l'API change.
 
