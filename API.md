@@ -604,7 +604,7 @@ Invoke-RestMethod https://<site>.vercel.app/api/admin/reset -Method Post -Header
 
 ## Tester l'API
 
-Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (111 vérifications). Le test commence et finit par `POST /api/admin/reset` : les données de départ sont restaurées à la fin.
+Serveur lancé (`npm run dev`), puis dans un autre terminal : `npm run test:api` (121 vérifications). Le test commence et finit par `POST /api/admin/reset` : les données de départ sont restaurées à la fin.
 
 Pour tester le site déployé : `$env:BASE_URL="https://<site>.vercel.app"; npm run test:api`. Attention, cela réinitialise aussi les données du site.
 
