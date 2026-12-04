@@ -46,12 +46,12 @@ export function AnnouncerProvider({ children }) {
     }
   }, [sensory]);
 
-  const dismiss = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const dismiss = useCallback((id) => setToasts((liste) => liste.filter((x) => x.id !== id)), []);
 
   const announce = useCallback(
     (message, tone = "success") => {
       const id = ++counter.current;
-      setToasts((t) => [...t.slice(-2), { id, message, tone }]);
+      setToasts((liste) => [...liste.slice(-2), { id, message, tone }]);
       window.setTimeout(() => dismiss(id), 8000);
       if (tone === "success" && sensoryRef.current) {
         playChime();
@@ -66,11 +66,11 @@ export function AnnouncerProvider({ children }) {
       <AnnounceContext.Provider value={announce}>
         {children}
         <div className="toasts" role="status" aria-live="polite" aria-atomic="false">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast toast-${t.tone}`}>
-              <Icon name={t.tone === "warn" ? "alert" : t.tone === "info" ? "info" : "check"} size={18} />
-              <span>{t.message}</span>
-              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label={t("commun.fermerMessage")}>
+          {toasts.map((toast) => (
+            <div key={toast.id} className={`toast toast-${toast.tone}`}>
+              <Icon name={toast.tone === "warn" ? "alert" : toast.tone === "info" ? "info" : "check"} size={18} />
+              <span>{toast.message}</span>
+              <button type="button" className="toast-close" onClick={() => dismiss(toast.id)} aria-label={t("commun.fermerMessage")}>
                 <Icon name="x" size={14} />
               </button>
             </div>
