@@ -259,7 +259,12 @@ Renvoie l'utilisateur courant.
 
 ### `GET /api/demandes?statut=EN_COURS`
 
-**Rôles :** tous (chacun ne reçoit que ce qu'il peut voir). `statut` facultatif. Triées de la plus récente à la plus ancienne. Renvoie un tableau d'objets **Demande**.
+**Rôles :** tous (chacun ne reçoit que ce qu'il peut voir). Triées de la plus récente à la plus ancienne. Renvoie un tableau d'objets **Demande**.
+
+| Paramètre          | Effet                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `statut`           | Facultatif : ne garde que ce statut.                                                     |
+| `avecHistorique=1` | Facultatif : ajoute `historique` à chaque demande, au même format que `GET /api/demandes/[id]`. Évite un appel par demande (utilisé par le Mode Démo). |
 
 ### `POST /api/demandes` — formulaire RH (EX-01)
 

@@ -95,6 +95,14 @@ await verifier("GET /api/demandes (MANAGER2) → seulement son équipe", appel("
 await verifier("GET /api/demandes (EMPLOYE) → seulement la sienne", appel("GET", "/api/demandes", EMPLOYE), 200, (d) => d.length === 1 && d[0].utilisateurId === "u-employe");
 await verifier("GET /api/demandes?statut=REFUSEE (IT) → filtrées", appel("GET", "/api/demandes?statut=REFUSEE", IT), 200, (d) => d.length >= 1 && d.every((x) => x.statut === "REFUSEE"));
 
+await verifier(
+  "GET /api/demandes?avecHistorique=1 → historique inclus dans chaque demande",
+  appel("GET", "/api/demandes?avecHistorique=1", ADMIN),
+  200,
+  (d) => d.length >= 5 && d.every((x) => Array.isArray(x.historique) && x.historique.length >= 1 && x.historique[0].nouveauStatut === "ENVOYEE"),
+);
+await verifier("GET /api/demandes sans le paramètre → pas d'historique", appel("GET", "/api/demandes", ADMIN), 200, (d) => d.every((x) => x.historique === undefined));
+
 /* ---------- Accessibilité : libellés et annonces aria-live (données de départ) ---------- */
 console.log("— Accessibilité (libellés et annonces)");
 await verifier("chaque demande a un libelleStatut et une annonce", appel("GET", "/api/demandes", ADMIN), 200, (d) => d.every((x) => typeof x.libelleStatut === "string" && x.libelleStatut && typeof x.annonce === "string" && x.annonce));
