@@ -36,23 +36,16 @@ export default function OnboardingGuide({ guide, onGuideChange }) {
     setIndex(Math.max(0, Math.min(etapes.length - 1, nouvelIndex)));
   }
 
-  function patch(etapeId, terminee) {
-    return appelerApi("/api/guide", { method: "PATCH", corps: { etapeId, terminee } });
-  }
-
   async function basculerEtape(terminee) {
     if (enregistrement) return;
     setEnregistrement(true);
     setErreur("");
     setAnnonce("Enregistrement en cours…");
     try {
-      let maj = await patch(etape.idBackend, terminee);
-      // Étapes du backend absentes de ce guide (ancien guide) : on les aligne sur ce guide,
-      // pour que le backend enregistre la fin du guide et prévienne le manager.
-      const cible = adapterGuide(maj).termine;
-      for (const extra of adapterGuide(maj).extras) {
-        if (extra.terminee !== cible) maj = await patch(extra.id, cible);
-      }
+      const maj = await appelerApi("/api/guide", {
+        method: "PATCH",
+        corps: { etapeId: etape.id, terminee },
+      });
       onGuideChange(maj);
 
       const nouvelle = adapterGuide(maj);
@@ -190,11 +183,13 @@ export default function OnboardingGuide({ guide, onGuideChange }) {
             ))}
           </dl>
 
-          <p className="onb-voir">
-            <LienZone zone={etape.zone} className="onb-btn onb-btn--ghost onb-btn--small">
-              {etape.lien} <Icone nom="arrowRight" taille={14} />
-            </LienZone>
-          </p>
+          {etape.zone && (
+            <p className="onb-voir">
+              <LienZone zone={etape.zone} className="onb-btn onb-btn--ghost onb-btn--small">
+                {etape.lien} <Icone nom="arrowRight" taille={14} />
+              </LienZone>
+            </p>
+          )}
 
           <label className="onb-check">
             <input

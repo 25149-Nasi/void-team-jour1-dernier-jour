@@ -1,17 +1,10 @@
 // Contenu du guide de prise en main (EX-03) : 5 étapes qui expliquent l'application.
-// Chaque étape mène à une vraie zone de la page (attribut `zone`).
-//
-// La progression est enregistrée par le backend (PATCH /api/guide), qui ne connaît
-// que ses propres identifiants d'étapes (ETAPES_GUIDE dans lib/constantes.js, Membre 1).
-// Tant que le backend n'a pas repris ces 5 identifiants, chaque étape est enregistrée
-// sous l'identifiant correspondant de l'ancien guide (`ancienId`).
-// Dès que le backend renverra « dashboard », « profil »… ces identifiants seront utilisés
-// directement et `ancienId` ne servira plus.
+// Les identifiants sont ceux du backend (ETAPES_GUIDE dans lib/constantes.js) ;
+// ce fichier ajoute ce que l'écran affiche en plus : détails, zone ciblée et lien.
 
 export const ETAPES_APPLICATION = [
   {
     id: "dashboard",
-    ancienId: "premiere-connexion",
     titre: "Utiliser le tableau de bord",
     description:
       "Le tableau de bord, en haut de votre espace, résume votre situation en un coup d'œil : état de votre compte, avancement de votre demande, notifications non lues et progression de ce guide.",
@@ -24,7 +17,6 @@ export const ETAPES_APPLICATION = [
   },
   {
     id: "profil",
-    ancienId: "securite",
     titre: "Accéder à son profil",
     description:
       "La zone « Mon profil » rassemble vos informations : nom, identifiant, adresse e-mail, poste, pays, manager et date d'arrivée.",
@@ -37,7 +29,6 @@ export const ETAPES_APPLICATION = [
   },
   {
     id: "demandes",
-    ancienId: "messagerie",
     titre: "Consulter ses demandes",
     description:
       "La zone « Mes demandes » montre où en est votre dossier : Envoyée, En cours, Validée puis Compte actif, avec l'historique de chaque changement.",
@@ -50,7 +41,6 @@ export const ETAPES_APPLICATION = [
   },
   {
     id: "notifications",
-    ancienId: "materiel",
     titre: "Consulter les notifications",
     description:
       "La zone « Notifications » liste les messages qui vous concernent : récapitulatif d'activation, changements de statut de votre demande.",
@@ -63,7 +53,6 @@ export const ETAPES_APPLICATION = [
   },
   {
     id: "fonctionnalites",
-    ancienId: "espace",
     titre: "Découvrir les principales fonctionnalités",
     description:
       "L'application suit votre compte du Jour 1 au Dernier jour : demande des RH, vérification du matériel par l'IT, activation avec récapitulatif, puis départ programmé dans le respect du RGPD.",
@@ -76,29 +65,24 @@ export const ETAPES_APPLICATION = [
   },
 ];
 
-// Transforme le guide renvoyé par le backend en guide à 5 étapes.
-// `extras` : étapes du backend qui ne font pas partie de ce guide (ex. « manager » de l'ancien guide).
+// Associe chaque étape renvoyée par le backend (état, date) à son contenu d'écran.
+// L'ordre et la progression sont ceux du backend.
 export function adapterGuide(guideBackend) {
-  const parId = new Map(guideBackend.etapes.map((e) => [e.id, e]));
-  const etapes = ETAPES_APPLICATION.map((contenu, i) => {
-    const etapeBackend = parId.get(contenu.id) ?? parId.get(contenu.ancienId);
-    return {
-      ...contenu,
-      ordre: i + 1,
-      idBackend: etapeBackend?.id ?? contenu.id,
-      terminee: Boolean(etapeBackend?.terminee),
-      termineeLe: etapeBackend?.termineeLe ?? null,
-    };
-  });
-  const utilises = new Set(etapes.map((e) => e.idBackend));
-  const extras = guideBackend.etapes.filter((e) => !utilises.has(e.id));
+  const contenus = new Map(ETAPES_APPLICATION.map((c) => [c.id, c]));
+  const etapes = guideBackend.etapes.map((etape, i) => ({
+    details: [],
+    ...contenus.get(etape.id),
+    ...etape,
+    ordre: i + 1,
+    terminee: Boolean(etape.terminee),
+    termineeLe: etape.termineeLe ?? null,
+  }));
   const terminees = etapes.filter((e) => e.terminee).length;
   const total = etapes.length;
   return {
     etapes,
-    extras,
-    progression: { terminees, total, pourcentage: Math.round((terminees / total) * 100) },
-    termine: terminees === total,
+    progression: { terminees, total, pourcentage: total ? Math.round((terminees / total) * 100) : 0 },
+    termine: total > 0 && terminees === total,
     termineLe: guideBackend.termineLe ?? null,
   };
 }
