@@ -2,48 +2,51 @@
  * Étapes du suivi (EX-02), calculées à partir du statut de l'API.
  * Trois états seulement : done (« Terminé »), now (« En cours »), todo (« À venir »).
  */
-import { dateLisible, motifLisible } from "./presentation";
+import { outilsLangue } from "./i18n";
 
-export const articles = (liste) => liste?.map((a) => `${a.quantite} × ${a.libelle}`).join(", ");
+export const articles = (liste, L = outilsLangue("fr")) => liste?.map((a) => `${a.quantite} × ${L.article(a)}`).join(", ");
 
 /**
  * Étapes du parcours, dérivées du statut de l'API. Une étape atteinte est
  * « Terminé » : quand le compte est actif, l'étape « Compte activé » est donc
  * terminée (texte et symbole). Un refus arrête la frise à l'étape « Refusée ».
  */
-export function etapesParcours(d) {
+export function etapesParcours(d, L = outilsLangue("fr")) {
+  const { t, dateLisible } = L;
   const s = d.statut;
   const rang = { ENVOYEE: 1, EN_COURS: 1, EN_PAUSE: 1, VALIDEE: 3, REFUSEE: 3, ACTIF: 4, DEPART_PROGRAMME: 5, FERME: 6 }[s] ?? 1;
   const enCours = { ENVOYEE: 1, EN_COURS: 1, EN_PAUSE: 1, VALIDEE: 3, DEPART_PROGRAMME: 5 }[s];
   const pause = s === "EN_PAUSE";
 
   const detailIT = {
-    ENVOYEE: "En attente de prise en charge par l’IT.",
-    EN_COURS: "L’IT vérifie le matériel demandé.",
-    EN_PAUSE: `En pause — ${motifLisible(d.pause?.motif) || "motif non précisé"}${articles(d.pause?.articlesIndisponibles) ? ` : ${articles(d.pause.articlesIndisponibles)}` : ""}${d.pause?.demandeInvestissement ? ". Demande d’investissement lancée" : ""}.`,
+    ENVOYEE: t("parcours.itEnvoyee"),
+    EN_COURS: t("parcours.itEnCours"),
+    EN_PAUSE: t("parcours.itPause", L.motif(d.pause?.motif) || t("parcours.motifNonPrecise"), articles(d.pause?.articlesIndisponibles, L), d.pause?.demandeInvestissement),
   }[s];
 
   const liste = [
-    { label: "Demande envoyée", detail: "Saisie par le RH." },
-    { label: "Traitement par l’IT", detail: detailIT ?? "Matériel vérifié par l’IT.", bloque: pause },
+    { id: "envoyee", label: t("parcours.envoyee"), detail: t("parcours.envoyeeD") },
+    { id: "it", label: t("parcours.it"), detail: detailIT ?? t("parcours.itFait"), bloque: pause },
     s === "REFUSEE"
-      ? { label: "Refusée", detail: `Motif : ${motifLisible(d.motifRefus)}. Parcours interrompu.`, bloque: true }
-      : { label: "Validée", detail: "Tout le matériel est disponible." },
-    { label: "Compte activé", detail: s === "VALIDEE" ? "Activation du compte par l’IT." : "Récapitulatif envoyé au manager, au RH et à l’employé." },
+      ? { id: "refusee", label: t("parcours.refusee"), detail: t("parcours.refuseeD", L.motif(d.motifRefus)), bloque: true }
+      : { id: "validee", label: t("parcours.validee"), detail: t("parcours.valideeD") },
+    { id: "active", label: t("parcours.active"), detail: s === "VALIDEE" ? t("parcours.activeValidee") : t("parcours.activeD") },
     {
-      label: "Départ programmé",
-      detail: d.depart ? `Fermeture prévue le ${dateLisible(d.depart.dateFermeture)}.` : "Programmé par le RH ou le manager, le moment venu.",
+      id: "depart",
+      label: t("parcours.depart"),
+      detail: d.depart ? t("parcours.departD", dateLisible(d.depart.dateFermeture)) : t("parcours.departPlus"),
     },
     {
-      label: "Compte fermé",
+      id: "ferme",
+      label: t("parcours.ferme"),
       detail:
         s === "DEPART_PROGRAMME"
-          ? `Fermeture le ${dateLisible(d.depart?.dateFermeture)} · rappel J-7 ${d.depart?.rappelEnvoye ? "envoyé" : "pas encore envoyé"}.`
+          ? t("parcours.fermeProg", dateLisible(d.depart?.dateFermeture), d.depart?.rappelEnvoye)
           : s === "FERME"
             ? d.anonymise
-              ? "Données personnelles anonymisées."
-              : `Anonymisation prévue le ${dateLisible(d.depart?.dateSuppressionPrevue)}.`
-            : "Fermeture à la date prévue.",
+              ? t("parcours.fermeAnon")
+              : t("parcours.fermeAnonPrevue", dateLisible(d.depart?.dateSuppressionPrevue))
+            : t("parcours.fermeDate"),
     },
   ].slice(0, s === "REFUSEE" ? 3 : 6);
 

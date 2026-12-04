@@ -5,22 +5,14 @@ import { MOTIF_MATERIEL_INDISPONIBLE, nomComplet } from "../_lib/contrat";
 import { MOTIFS_PAUSE, MOTIFS_REFUS } from "../_lib/seed";
 import Field, { fieldProps } from "./Field";
 import Icon from "./Icon";
+import { useLangue } from "../_lib/i18n";
 
 const AUTRE = "__autre";
 
+// Clés du dictionnaire (i18n.js) ; les motifs proposés restent envoyés en français.
 const COPY = {
-  pause: {
-    title: "Mettre la demande en pause",
-    intro: "Le motif est inscrit dans l’historique et notifié au RH et au manager. La demande pourra être reprise plus tard.",
-    motifs: MOTIFS_PAUSE,
-    confirm: "Mettre en pause",
-  },
-  reject: {
-    title: "Refuser la demande",
-    intro: "Le refus clôt la demande : aucune autre étape n’est possible ensuite. Le RH devra en créer une nouvelle si besoin.",
-    motifs: MOTIFS_REFUS,
-    confirm: "Refuser la demande",
-  },
+  pause: { title: "dialogue.pauseTitre", intro: "dialogue.pauseIntro", motifs: MOTIFS_PAUSE, confirm: "dialogue.pauseOk" },
+  reject: { title: "dialogue.refusTitre", intro: "dialogue.refusIntro", motifs: MOTIFS_REFUS, confirm: "dialogue.refusOk" },
 };
 
 /**
@@ -30,6 +22,8 @@ const COPY = {
  * onConfirm(corps) reçoit le corps de POST /api/demandes/[id]/statut sans nouveauStatut.
  */
 export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
+  const L = useLangue();
+  const { t } = L;
   const ref = useRef(null);
   const titleId = useId();
   const introId = useId();
@@ -56,9 +50,9 @@ export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
   async function submit(e) {
     e.preventDefault();
     const next = {};
-    if (!choix) next["flow-motif"] = "Choisissez un motif.";
-    if (choix === AUTRE && texte.trim().length < 3) next["flow-motif-texte"] = "Précisez le motif (3 caractères minimum).";
-    if (materiel && indisponibles.length === 0) next["flow-motif"] = "Aucun article n’est vérifié « Indisponible » : enregistrez d’abord la vérification du matériel.";
+    if (!choix) next["flow-motif"] = t("dialogue.choisirMotif");
+    if (choix === AUTRE && texte.trim().length < 3) next["flow-motif-texte"] = t("dialogue.preciser");
+    if (materiel && indisponibles.length === 0) next["flow-motif"] = t("dialogue.aucunIndispo");
     setErrors(next);
     if (Object.keys(next).length) {
       ref.current.querySelector(`#${Object.keys(next)[0]}`)?.focus();
@@ -94,14 +88,14 @@ export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
             <Icon name={mode === "pause" ? "pause" : "x"} size={18} />
           </span>
           <div>
-            <h2 id={titleId}>{copy.title}</h2>
+            <h2 id={titleId}>{t(copy.title)}</h2>
             <p>
               {nomComplet(demande.collaborateur)} · {demande.collaborateur.poste}
             </p>
           </div>
         </header>
         <p className="dialog-intro" id={introId}>
-          {copy.intro}
+          {t(copy.intro)}
         </p>
 
         {erreurApi && (
@@ -112,51 +106,51 @@ export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
 
         <Field
           id="flow-motif"
-          label="Motif"
+          label={t("commun.motif")}
           required
           error={errors["flow-motif"]}
-          hint={mode === "pause" ? "« Matériel indisponible » reprend les articles vérifiés indisponibles." : "Le motif sera visible par le RH et le manager."}
+          hint={mode === "pause" ? t("dialogue.aidePause") : t("dialogue.aideRefus")}
         >
           <select {...fieldProps("flow-motif", errors["flow-motif"], true)} aria-required="true" value={choix} onChange={(e) => setChoix(e.target.value)}>
-            <option value="">Sélectionner un motif…</option>
-            {mode === "pause" && <option value={MOTIF_MATERIEL_INDISPONIBLE}>Matériel indisponible</option>}
+            <option value="">{t("dialogue.selectionner")}</option>
+            {mode === "pause" && <option value={MOTIF_MATERIEL_INDISPONIBLE}>{t("dialogue.materielIndispo")}</option>}
             {copy.motifs.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {L.terme(m)}
               </option>
             ))}
-            <option value={AUTRE}>Autre motif…</option>
+            <option value={AUTRE}>{t("dialogue.autre")}</option>
           </select>
         </Field>
 
         {materiel ? (
           <fieldset className="fieldset invest-fields">
-            <legend>Matériel indisponible</legend>
+            <legend>{t("dialogue.materielIndispo")}</legend>
             {indisponibles.length ? (
               <ul className="tick-list is-block">
                 {indisponibles.map((a) => (
                   <li key={a.id}>
-                    {a.quantite} × {a.libelle}
+                    {a.quantite} × {L.article(a)}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="hint">Aucun article vérifié « Indisponible » pour le moment.</p>
+              <p className="hint">{t("dialogue.aucunIndispoHint")}</p>
             )}
             <label className="check-row">
               <input type="checkbox" checked={investissement} onChange={(e) => setInvestissement(e.target.checked)} aria-describedby="flow-invest-hint" />
-              <span>Lancer une demande d’investissement (achat du matériel manquant)</span>
+              <span>{t("dialogue.investir")}</span>
             </label>
             <p className="hint" id="flow-invest-hint">
-              L’administration reçoit la demande d’achat en notification. Quand le matériel arrive, marquez-le « Disponible » puis reprenez la demande.
+              {t("dialogue.investirAide")}
             </p>
           </fieldset>
         ) : (
           <Field
             id="flow-motif-texte"
-            label={choix === AUTRE ? "Motif" : "Précisions (facultatif)"}
+            label={choix === AUTRE ? t("commun.motif") : t("dialogue.precisions")}
             required={choix === AUTRE}
-            hint="Ex. date de livraison prévue, information attendue…"
+            hint={t("dialogue.precisionsAide")}
             error={errors["flow-motif-texte"]}
           >
             <textarea {...fieldProps("flow-motif-texte", errors["flow-motif-texte"], true)} rows={3} value={texte} onChange={(e) => setTexte(e.target.value)} />
@@ -165,10 +159,10 @@ export default function ReasonDialog({ mode, demande, onCancel, onConfirm }) {
 
         <div className="dialog-actions">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            Annuler
+            {t("commun.annuler")}
           </button>
           <button type="submit" className={`btn ${mode === "reject" ? "btn-danger" : "btn-warn"}`} disabled={envoi}>
-            {envoi ? "Envoi…" : copy.confirm}
+            {envoi ? t("commun.envoi") : t(copy.confirm)}
           </button>
         </div>
       </form>

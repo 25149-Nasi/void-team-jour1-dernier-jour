@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LIBELLES_ROLE, NOMS_DEMO, nomComplet } from "../_lib/contrat";
-import { dateLisible, libelleStatut, motifLisible } from "../_lib/presentation";
+import { NOMS_DEMO, nomComplet } from "../_lib/contrat";
+import { motifLisible } from "../_lib/presentation";
 import { articles, etapesParcours } from "../_lib/parcours";
-import { formatDateTime } from "../_lib/dates";
 import { SOURCE, rechargerDetail, useDetail, useUtilisateurs } from "../_lib/store";
-import { libelleAffiche } from "./StatusBadge";
+import { useLangue } from "../_lib/i18n";
 import Icon from "./Icon";
 
 export const libelleMotif = (motif) => {
@@ -17,36 +16,13 @@ export const libelleMotif = (motif) => {
 /** Rafraîchissement du suivi avec la vraie API (EX-02). */
 export const INTERVALLE_SUIVI_MS = 5000;
 
-/* Trois états seulement, chacun avec un texte ET un symbole (jamais la couleur seule). */
-const ETATS = {
-  done: { texte: "Terminé", glyphe: "✓" },
-  now: { texte: "En cours", glyphe: "◐" },
-  todo: { texte: "À venir", glyphe: "○" },
-};
+/* Trois états seulement, chacun avec un texte (dictionnaire : suivi.etat_*) ET un symbole (jamais la couleur seule). */
+const GLYPHES = { done: "✓", now: "◐", todo: "○" };
 
-function prochaineEtape(d) {
-  switch (d.statut) {
-    case "ENVOYEE":
-      return "Prochaine étape : prise en charge par le support IT.";
-    case "EN_COURS":
-      return "Prochaine étape : l’IT vérifie chaque article, puis valide, met en pause ou refuse.";
-    case "EN_PAUSE":
-      return d.pause?.demandeInvestissement
-        ? "Prochaine étape : réception du matériel acheté, puis reprise du traitement par l’IT."
-        : "Prochaine étape : reprise par l’IT dès que le blocage est levé.";
-    case "VALIDEE":
-      return "Prochaine étape : activation du compte par l’IT (récapitulatif envoyé au manager, au RH et à l’employé).";
-    case "REFUSEE":
-      return "Demande close. Le RH peut créer une nouvelle demande si nécessaire.";
-    case "ACTIF":
-      return "Compte actif. Un départ pourra être programmé par le RH ou le manager.";
-    case "DEPART_PROGRAMME":
-      return `Prochaine étape : fermeture du compte le ${dateLisible(d.depart?.dateFermeture)}.`;
-    case "FERME":
-      return "Parcours terminé.";
-    default:
-      return "";
-  }
+function prochaineEtape(d, { t, dateLisible }) {
+  if (d.statut === "EN_PAUSE" && d.pause?.demandeInvestissement) return t("suivi.prochaine.EN_PAUSE_ACHAT");
+  if (d.statut === "DEPART_PROGRAMME") return t("suivi.prochaine.DEPART_PROGRAMME", dateLisible(d.depart?.dateFermeture));
+  return d.statut ? t(`suivi.prochaine.${d.statut}`) : "";
 }
 
 /**
@@ -79,21 +55,23 @@ function useSuiviPeriodique({ id: acteurId, role }, demandeId) {
 
 /** Ligne d'historique lisible. */
 function Entree({ h, nomActeur }) {
+  const L = useLangue();
+  const { t } = L;
   return (
     <li>
-      <time dateTime={h.date}>{formatDateTime(h.date)}</time>
+      <time dateTime={h.date}>{L.formatDateTime(h.date)}</time>
       <div>
         <p>
           <b>
             {h.ancienStatut
-              ? `${h.libelleAncienStatut ?? libelleStatut(h.ancienStatut)} → ${h.libelleNouveauStatut ?? libelleStatut(h.nouveauStatut)}`
-              : `Création : ${h.libelleNouveauStatut ?? "Envoyée"}`}
+              ? `${L.statut(h.ancienStatut)} → ${L.statut(h.nouveauStatut)}`
+              : t("suivi.creation", L.statut(h.nouveauStatut ?? "ENVOYEE"))}
           </b>
         </p>
-        <p className="hist-by">Par {nomActeur(h.acteurId)}</p>
-        {h.motif && <p className="hist-note">Motif : {libelleMotif(h.motif)}</p>}
-        {h.articlesIndisponibles?.length > 0 && <p className="hist-note">Matériel indisponible : {articles(h.articlesIndisponibles)}</p>}
-        {h.demandeInvestissement && <p className="hist-note">Demande d’investissement envoyée à l’administration</p>}
+        <p className="hist-by">{t("suivi.par", nomActeur(h.acteurId))}</p>
+        {h.motif && <p className="hist-note">{t("suivi.motif", L.motifMaj(h.motif))}</p>}
+        {h.articlesIndisponibles?.length > 0 && <p className="hist-note">{t("suivi.indispo", articles(h.articlesIndisponibles, L))}</p>}
+        {h.demandeInvestissement && <p className="hist-note">{t("suivi.investEnvoyee")}</p>}
       </div>
     </li>
   );
@@ -105,44 +83,46 @@ function Entree({ h, nomActeur }) {
  * annonce aria-live et historique complet.
  */
 export default function RequestTimeline({ acteur, demande, titreNiveau = 3 }) {
+  const L = useLangue();
+  const { t } = L;
   const utilisateurs = useUtilisateurs() ?? [];
   const detail = useDetail(acteur, demande.id);
   const derniere = useSuiviPeriodique(acteur, demande.id);
   // La réponse détaillée (GET /api/demandes/[id]) fait foi si elle est plus récente.
   const recu = detail?.valeur;
   const d = recu && recu.modifieLe >= demande.modifieLe ? recu : demande;
-  const steps = etapesParcours(d);
+  const steps = etapesParcours(d, L);
   const historique = recu?.historique ?? [];
   const H = `h${titreNiveau}`;
   const H2 = `h${Math.min(titreNiveau + 1, 6)}`;
   const bloque = d.statut === "EN_PAUSE" || d.statut === "REFUSEE";
 
   const nomActeur = (id) => {
-    if (id === "systeme") return "le système (automatique)";
+    if (id === "systeme") return t("suivi.systeme");
     const u = utilisateurs.find((x) => x.id === id);
     if (!u) return NOMS_DEMO[id] ?? id;
-    return `${nomComplet(u)} (${LIBELLES_ROLE[u.role] ?? u.role})`;
+    return `${nomComplet(u)} (${L.role(u.role)})`;
   };
 
   return (
-    <section className="suivi" aria-label={`Suivi de la demande de ${nomComplet(d.collaborateur)}`}>
-      <H className="sub-title">Suivi de la demande</H>
+    <section className="suivi" aria-label={t("suivi.aria", nomComplet(d.collaborateur))}>
+      <H className="sub-title">{t("suivi.titre")}</H>
       <p className={`suivi-now ${bloque ? "is-block" : ""}`}>
-        <span className="suivi-now-label">Statut actuel :</span> <strong>{libelleAffiche(d.statut, d.libelleStatut, d.pause?.motif)}</strong>
+        <span className="suivi-now-label">{t("suivi.statutActuel")}</span> <strong>{L.libelleAffiche(d.statut, d.pause?.motif)}</strong>
       </p>
       <p className="annonce" aria-live="polite">
-        {d.annonce}
+        {L.tr(d.annonce)}
       </p>
 
-      <ol className="steps" aria-label="Étapes du parcours">
+      <ol className="steps" aria-label={t("suivi.etapesAria")}>
         {steps.map((s) => (
-          <li key={s.label} className={`step step-${s.etat} ${s.bloque ? "is-block" : ""}`} aria-current={s.etat === "now" ? "step" : undefined}>
+          <li key={s.id} className={`step step-${s.etat} ${s.bloque ? "is-block" : ""}`} aria-current={s.etat === "now" ? "step" : undefined}>
             <span className="step-dot" aria-hidden="true">
-              {s.bloque ? (s.etat === "now" ? "❚❚" : "✕") : ETATS[s.etat].glyphe}
+              {s.bloque ? (s.etat === "now" ? "❚❚" : "✕") : GLYPHES[s.etat]}
             </span>
             <span className="step-body">
               <span className="step-label">{s.label}</span>
-              <span className="step-state">{ETATS[s.etat].texte}</span>
+              <span className="step-state">{t(`suivi.etat_${s.etat}`)}</span>
               <span className="step-detail">{s.detail}</span>
             </span>
           </li>
@@ -150,19 +130,19 @@ export default function RequestTimeline({ acteur, demande, titreNiveau = 3 }) {
       </ol>
       <p className={`next-step ${bloque ? "is-block" : ""}`}>
         <Icon name={bloque ? "alert" : "info"} size={16} />
-        <span>{prochaineEtape(d)}</span>
+        <span>{prochaineEtape(d, L)}</span>
       </p>
       <p className="hint suivi-source">
         {SOURCE === "api"
-          ? `Actualisé automatiquement toutes les 5 secondes${derniere ? ` (dernière mise à jour à ${derniere.toLocaleTimeString("fr-FR")})` : ""}.`
-          : "Mis à jour immédiatement après chaque action. Données de démonstration simulées dans le navigateur, en attendant le branchement de l’API."}
+          ? t("suivi.autoApi", derniere ? L.heure(derniere) : null)
+          : t("suivi.autoLocal")}
       </p>
 
-      <H2 className="mini-title">Historique des changements ({historique.length || "…"})</H2>
+      <H2 className="mini-title">{t("suivi.historique", historique.length || "…")}</H2>
       {detail?.erreur ? (
         <p className="hint">{detail.erreur}</p>
       ) : !detail ? (
-        <p className="hint">Chargement de l’historique…</p>
+        <p className="hint">{t("suivi.chargementHisto")}</p>
       ) : (
         <ol className="history" reversed>
           {[...historique].reverse().map((h) => (

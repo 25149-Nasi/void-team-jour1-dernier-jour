@@ -1,6 +1,7 @@
 "use client";
 
 import Icon from "./Icon";
+import { useLangue } from "../_lib/i18n";
 
 /** Props ARIA à étaler sur le contrôle d'un champ. */
 export function fieldProps(id, error, hint) {
@@ -74,12 +75,13 @@ export function Fieldset({ id, legend, error, hint, required, className = "", ch
 
 /** Résumé d'erreurs placé en tête de formulaire. */
 export function ErrorSummary({ errors, labels, idPrefix = "" }) {
+  const { t } = useLangue();
   const keys = Object.keys(errors);
   if (keys.length === 0) return null;
   return (
     <div className="error-summary" role="alert">
       <p>
-        <Icon name="alert" size={16} /> {keys.length === 1 ? "1 champ à corriger" : `${keys.length} champs à corriger`}
+        <Icon name="alert" size={16} /> {t("commun.champsACorriger", keys.length)}
       </p>
       <ul>
         {keys.map((k) => (

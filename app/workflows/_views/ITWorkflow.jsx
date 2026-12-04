@@ -2,12 +2,13 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { agir, useBoitesMail, useUtilisateurs, useVue } from "../_lib/store";
-import { ACCES_PAR_DEFAUT, ACCES_PROPOSES, ACTEURS, LIBELLES_CONSERVATION, nomComplet } from "../_lib/contrat";
+import { ACCES_PAR_DEFAUT, ACCES_PROPOSES, ACTEURS, nomComplet } from "../_lib/contrat";
 import { paysInfo } from "../_lib/seed";
-import { diffDays, formatDate, jourUTC, relativeDays } from "../_lib/dates";
+import { diffDays, jourUTC } from "../_lib/dates";
+import { useLangue } from "../_lib/i18n";
 import { localTime, utcOffset } from "../_lib/time";
 import StatusBadge from "../_components/StatusBadge";
-import RequestTimeline, { libelleMotif } from "../_components/RequestTimeline";
+import RequestTimeline from "../_components/RequestTimeline";
 import Recapitulatif from "../_components/Recapitulatif";
 import MaterielList, { Dispo } from "../_components/Materiel";
 import ReasonDialog from "../_components/ReasonDialog";
@@ -17,20 +18,24 @@ import { useAnnounce } from "../_components/Announcer";
 import Icon from "../_components/Icon";
 
 const ACTEUR = ACTEURS.it;
-const ENTETE = { index: "2", kicker: "Préparation · espace support IT", title: "Vérifier, décider, activer" };
+// En-tête traduit dans le composant (clés it.kicker / it.titre).
+const entete = (t) => ({ index: "2", kicker: t("it.kicker"), title: t("it.titre") });
 
+// Libellé de chaque onglet : clé it.o_<id> du dictionnaire.
 const ONGLETS = [
-  { id: "new", label: "À prendre en charge", match: (s) => s === "ENVOYEE" },
-  { id: "doing", label: "En cours", match: (s) => s === "EN_COURS" },
-  { id: "paused", label: "En pause", match: (s) => s === "EN_PAUSE" },
-  { id: "activate", label: "À activer", match: (s) => s === "VALIDEE" },
-  { id: "closing", label: "Fermetures", match: (s) => s === "DEPART_PROGRAMME" },
-  { id: "done", label: "Terminées", match: (s) => ["ACTIF", "REFUSEE", "FERME"].includes(s) },
+  { id: "new", match: (s) => s === "ENVOYEE" },
+  { id: "doing", match: (s) => s === "EN_COURS" },
+  { id: "paused", match: (s) => s === "EN_PAUSE" },
+  { id: "activate", match: (s) => s === "VALIDEE" },
+  { id: "closing", match: (s) => s === "DEPART_PROGRAMME" },
+  { id: "done", match: (s) => ["ACTIF", "REFUSEE", "FERME"].includes(s) },
 ];
 
 /** Vérification du matériel (PATCH /api/demandes/[id]/materiel). */
 function VerificationMateriel({ demande, onSaved, erreurExterne, refFieldset }) {
   const announce = useAnnounce();
+  const L = useLangue();
+  const { t } = L;
   const [brouillon, setBrouillon] = useState(() => Object.fromEntries(demande.besoinMateriel.map((a) => [a.id, a.disponibilite])));
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
@@ -40,7 +45,7 @@ function VerificationMateriel({ demande, onSaved, erreurExterne, refFieldset }) 
   async function enregistrer(e) {
     e.preventDefault();
     if (modifies.length === 0) {
-      setErreur("Choisissez « Disponible » ou « Indisponible » pour au moins un article.");
+      setErreur(t("it.errChoix"));
       refFieldset.current?.focus();
       return;
     }
@@ -50,41 +55,39 @@ function VerificationMateriel({ demande, onSaved, erreurExterne, refFieldset }) 
       const d = await agir((api) => api.verifierMateriel(ACTEUR, demande.id, modifies.map((a) => ({ id: a.id, disponibilite: brouillon[a.id] }))));
       const indispo = d.besoinMateriel.filter((a) => a.disponibilite === "INDISPONIBLE").length;
       const aVerifier = d.besoinMateriel.filter((a) => a.disponibilite === "A_VERIFIER").length;
-      announce(
-        `Vérification enregistrée pour ${nomComplet(d.collaborateur)}. ${indispo ? `${indispo} article(s) indisponible(s) : vous pouvez mettre la demande en pause.` : aVerifier ? `${aVerifier} article(s) encore à vérifier.` : "Tout le matériel est disponible."}`,
-      );
+      announce(t("it.verifOk", nomComplet(d.collaborateur), indispo, aVerifier));
       onSaved?.();
     } catch (err) {
-      setErreur(err.message);
-      announce(err.message, "warn");
+      setErreur(L.tr(err.message));
+      announce(L.tr(err.message), "warn");
     } finally {
       setEnvoi(false);
     }
   }
 
-  if (demande.besoinMateriel.length === 0) return <p className="hint">Aucun matériel demandé : la demande peut être validée directement.</p>;
+  if (demande.besoinMateriel.length === 0) return <p className="hint">{t("it.sansMateriel")}</p>;
 
   return (
     <form onSubmit={enregistrer} noValidate>
       <fieldset className={`fieldset mat-check ${message ? "has-error" : ""}`} ref={refFieldset} tabIndex={-1} aria-describedby="it-mat-hint it-mat-err">
-        <legend>Vérification du matériel</legend>
+        <legend>{t("it.verifTitre")}</legend>
         <p className="hint" id="it-mat-hint">
-          Indiquez pour chaque article s’il est disponible en stock. Validation possible quand tout est « Disponible ».
+          {t("it.verifAide")}
         </p>
         <ul className="mat-check-list">
           {demande.besoinMateriel.map((a) => (
             <li key={a.id}>
               <span className="mat-name">
-                {a.quantite} × {a.libelle}
+                {a.quantite} × {L.article(a)}
                 <small>
-                  Actuellement : <Dispo valeur={a.disponibilite} />
+                  {t("it.actuellement")}<Dispo valeur={a.disponibilite} />
                 </small>
               </span>
-              <span className="radio-pair" role="radiogroup" aria-label={`Disponibilité : ${a.libelle}`}>
+              <span className="radio-pair" role="radiogroup" aria-label={t("it.dispoAria", L.article(a))}>
                 {["DISPONIBLE", "INDISPONIBLE"].map((v) => (
                   <label key={v}>
                     <input type="radio" name={`it-${demande.id}-${a.id}`} value={v} checked={brouillon[a.id] === v} onChange={() => setBrouillon((b) => ({ ...b, [a.id]: v }))} />
-                    <span>{v === "DISPONIBLE" ? "Disponible" : "Indisponible"}</span>
+                    <span>{L.dispo(v)}</span>
                   </label>
                 ))}
               </span>
@@ -95,7 +98,7 @@ function VerificationMateriel({ demande, onSaved, erreurExterne, refFieldset }) 
           <Icon name="alert" size={14} /> {message}
         </p>
         <button type="submit" className="btn btn-secondary" disabled={envoi}>
-          <Icon name="box" size={16} /> {envoi ? "Enregistrement…" : "Enregistrer la vérification"}
+          <Icon name="box" size={16} /> {envoi ? t("it.enregistrement") : t("it.enregistrer")}
         </button>
       </fieldset>
     </form>
@@ -107,6 +110,9 @@ export default function ITWorkflow() {
   const utilisateurs = useUtilisateurs();
   const boites = useBoitesMail(ACTEUR);
   const announce = useAnnounce();
+  const L = useLangue();
+  const { t } = L;
+  const ENTETE = entete(t);
   const [onglet, setOnglet] = useState("new");
   const [pays, setPays] = useState(null);
   const [selectionId, setSelectionId] = useState(null);
@@ -164,12 +170,12 @@ export default function ITWorkflow() {
     setEnvoi(true);
     try {
       const { demande } = await agir((api) => api.changerStatut(ACTEUR, selection.id, { nouveauStatut, ...extra }));
-      announce(`${succes} ${demande.annonce}`);
+      announce(`${succes} ${L.tr(demande.annonce)}`);
       apresAction(demande);
     } catch (e) {
-      announce(e.message, "warn");
+      announce(L.tr(e.message), "warn");
       if (nouveauStatut === "VALIDEE") {
-        setErreurValidation(e.message);
+        setErreurValidation(L.tr(e.message));
         materielRef.current?.focus();
       }
     } finally {
@@ -180,13 +186,13 @@ export default function ITWorkflow() {
   function valider() {
     const pasPrets = selection.besoinMateriel.filter((a) => a.disponibilite !== "DISPONIBLE");
     if (pasPrets.length) {
-      const msg = `Impossible de valider : matériel non prêt — ${pasPrets.map((a) => `${a.libelle} (${a.disponibilite === "INDISPONIBLE" ? "indisponible" : "à vérifier"})`).join(", ")}.`;
+      const msg = t("it.nonPret", pasPrets.map((a) => `${L.article(a)} (${a.disponibilite === "INDISPONIBLE" ? t("it.indispoMin") : t("it.aVerifierMin")})`).join(", "));
       setErreurValidation(msg);
       announce(msg, "warn");
       materielRef.current?.focus();
       return;
     }
-    passer("VALIDEE", "Demande validée.");
+    passer("VALIDEE", t("it.validee"));
   }
 
   async function confirmerMotif(corps) {
@@ -194,7 +200,7 @@ export default function ITWorkflow() {
     const nouveauStatut = mode === "pause" ? "EN_PAUSE" : "REFUSEE";
     const r = await agir((api) => api.changerStatut(ACTEUR, demande.id, { nouveauStatut, ...corps }));
     setDialogue(null);
-    announce(r.demande.annonce, "warn");
+    announce(L.tr(r.demande.annonce), "warn");
     apresAction(r.demande);
   }
 
@@ -204,15 +210,15 @@ export default function ITWorkflow() {
   return (
     <ViewFrame
       {...ENTETE}
-      intro="Prendre en charge, vérifier chaque article, puis valider, mettre en pause ou refuser. Chaque pause ou refus porte un motif, inscrit dans l’historique."
+      intro={t("it.intro")}
       aside={
         <>
           <div className="figures">
             <Figure value={aTraiter.length}>
-              demande{aTraiter.length > 1 ? "s" : ""} à traiter (à prendre en charge, en cours ou à activer), dont {urgentes} arrivée{urgentes > 1 ? "s" : ""} dans moins de 7 jours
+              {t("it.figATraiter", aTraiter.length, urgentes)}
             </Figure>
             <Figure value={enPause} tone={enPause ? "block" : undefined}>
-              demande{enPause > 1 ? "s" : ""} en pause (matériel indisponible ou information manquante)
+              {t("it.figPause", enPause)}
             </Figure>
           </div>
           <SiteMap
@@ -226,9 +232,9 @@ export default function ITWorkflow() {
       }
     >
       <section className="sheet" aria-labelledby="it-queue-title">
-        <SheetHead id="it-queue-title" n="A" title="File de traitement" sub={`${onglet === "closing" ? "Triée par date de fermeture" : "Triée par date d’arrivée"}${pays ? ` · ${pays}` : ""}`} />
+        <SheetHead id="it-queue-title" n="A" title={t("it.fileTitre")} sub={`${onglet === "closing" ? t("it.trieeFermeture") : t("it.trieeArrivee")}${pays ? ` · ${L.pays(pays)}` : ""}`} />
 
-        <div className="segmented" role="group" aria-label="Filtrer la file IT par état">
+        <div className="segmented" role="group" aria-label={t("it.filtrerAria")}>
           {ONGLETS.map((o) => (
             <button
               key={o.id}
@@ -239,7 +245,7 @@ export default function ITWorkflow() {
                 choisir(null);
               }}
             >
-              {o.label} ({demandes.filter((d) => o.match(d.statut) && dansPays(d)).length})
+              {t(`it.o_${o.id}`)} ({demandes.filter((d) => o.match(d.statut) && dansPays(d)).length})
             </button>
           ))}
         </div>
@@ -248,10 +254,10 @@ export default function ITWorkflow() {
           {liste.length === 0 ? (
             <div className="empty">
               <Icon name="check" size={22} />
-              <p>Aucune demande dans cette file.</p>
+              <p>{t("it.fileVide")}</p>
             </div>
           ) : (
-            <ul className="req-list" aria-label="Demandes">
+            <ul className="req-list" aria-label={t("rh.demandesAria")}>
               {liste.map((d) => {
                 const cible = d.depart?.dateFermeture ?? d.dateArrivee;
                 const j = diffDays(aujourdhui, cible);
@@ -261,7 +267,7 @@ export default function ITWorkflow() {
                       <span className="req-main">
                         <b>{nomComplet(d.collaborateur)}</b>
                         <small>
-                          {d.collaborateur.poste} · {d.collaborateur.pays} · {d.depart ? "fermeture" : "arrivée"} {relativeDays(j)}
+                          {d.collaborateur.poste} · {L.pays(d.collaborateur.pays)} · {d.depart ? t("it.fermeture") : t("it.arrivee")} {L.relativeDays(j)}
                         </small>
                       </span>
                       <StatusBadge status={d.statut} libelle={d.libelleStatut} motif={d.pause?.motif} anonymise={d.anonymise} />
@@ -285,29 +291,29 @@ export default function ITWorkflow() {
 
               <dl className="spec">
                 <div>
-                  <dt>Arrivée</dt>
+                  <dt>{t("it.arriveeDt")}</dt>
                   <dd>
-                    {formatDate(selection.dateArrivee)} <small>{relativeDays(diffDays(aujourdhui, selection.dateArrivee))}</small>
+                    {L.formatDate(selection.dateArrivee)} <small>{L.relativeDays(diffDays(aujourdhui, selection.dateArrivee))}</small>
                   </dd>
                 </div>
                 <div>
-                  <dt>Pays</dt>
+                  <dt>{t("commun.pays")}</dt>
                   <dd>
-                    {selection.collaborateur.pays}
+                    {L.pays(selection.collaborateur.pays)}
                     {info && (
                       <small>
-                        {info.ville} · {localTime(info.tz)} ({utcOffset(info.tz)})
+                        {L.ville(info.ville)} · {localTime(info.tz)} ({utcOffset(info.tz)})
                       </small>
                     )}
                   </dd>
                 </div>
                 <div>
-                  <dt>Manager</dt>
+                  <dt>{t("commun.manager")}</dt>
                   <dd>{nomComplet(utilisateurs.find((u) => u.id === selection.managerId))}</dd>
                 </div>
                 <div>
-                  <dt>Identifiant</dt>
-                  <dd className="mono">{selection.recapitulatif?.identifiant ?? "créé à l’activation"}</dd>
+                  <dt>{t("commun.identifiant")}</dt>
+                  <dd className="mono">{selection.recapitulatif?.identifiant ?? t("it.creeActivation")}</dd>
                 </div>
               </dl>
 
@@ -316,23 +322,21 @@ export default function ITWorkflow() {
                   <Icon name="pause" size={18} />
                   <div>
                     <p>
-                      <b>
-                        En pause — {libelleMotif(selection.pause.motif).toLowerCase()}
-                      </b>{" "}
-                      depuis le {formatDate(selection.pause.depuis.slice(0, 10))}.
+                      <b>{t("it.enPause", L.motif(selection.pause.motif))}</b>{" "}
+                      {t("it.depuis", L.formatDate(selection.pause.depuis.slice(0, 10)))}
                     </p>
                     {selection.pause.articlesIndisponibles?.length > 0 && (
-                      <p>Articles indisponibles : {selection.pause.articlesIndisponibles.map((a) => `${a.quantite} × ${a.libelle}`).join(", ")}.</p>
+                      <p>{t("it.articlesIndispo", selection.pause.articlesIndisponibles.map((a) => `${a.quantite} × ${L.article(a)}`).join(", "))}</p>
                     )}
                     {selection.pause.motif === "MATERIEL_INDISPONIBLE" && (
                       <p className="invest-state">
-                        <span className="sr-only">État de la </span>Demande d’investissement :{" "}
+                        <span className="sr-only">{t("it.etatDe")}</span>{t("it.investissement")}{" "}
                         <b>
                           {selection.pause.demandeInvestissement
                             ? selection.besoinMateriel.some((a) => a.disponibilite === "INDISPONIBLE")
-                              ? "envoyée à l’administration — en attente du matériel"
-                              : "matériel reçu — la demande peut être reprise"
-                            : "non demandée"}
+                              ? t("it.investAttente")
+                              : t("it.investRecu")
+                            : t("it.investNon")}
                         </b>
                       </p>
                     )}
@@ -343,7 +347,7 @@ export default function ITWorkflow() {
                 <div className="callout callout-block">
                   <Icon name="x" size={18} />
                   <p>
-                    <b>Refusée.</b> Motif : {selection.motifRefus}
+                    <b>{t("it.refusee")}</b> {t("suivi.motif", L.motif(selection.motifRefus))}
                   </p>
                 </div>
               )}
@@ -358,56 +362,56 @@ export default function ITWorkflow() {
                 />
               ) : (
                 <>
-                  <h4 className="mini-title">Matériel</h4>
+                  <h4 className="mini-title">{t("rh.materiel")}</h4>
                   <MaterielList articles={selection.besoinMateriel} />
                 </>
               )}
 
               {selection.statut === "ENVOYEE" && (
                 <div className="action-bar">
-                  <button type="button" className="btn btn-primary" disabled={envoi} onClick={() => passer("EN_COURS", "Demande prise en charge.")}>
-                    <Icon name="play" size={16} /> Prendre en charge
+                  <button type="button" className="btn btn-primary" disabled={envoi} onClick={() => passer("EN_COURS", t("it.priseEnCharge"))}>
+                    <Icon name="play" size={16} /> {t("it.prendre")}
                   </button>
-                  <p className="hint">La demande passe « En cours » ; le RH et le manager le voient immédiatement.</p>
+                  <p className="hint">{t("it.prendreAide")}</p>
                 </div>
               )}
 
               {selection.statut === "EN_COURS" && (
                 <div className="action-bar">
                   <button type="button" className="btn btn-primary" disabled={envoi} onClick={valider}>
-                    <Icon name="check" size={16} /> Valider la demande
+                    <Icon name="check" size={16} /> {t("it.valider")}
                   </button>
                   <button type="button" className="btn btn-warn" onClick={() => setDialogue({ mode: "pause", demande: selection })}>
-                    <Icon name="pause" size={16} /> Mettre en pause
+                    <Icon name="pause" size={16} /> {t("it.pause")}
                   </button>
                   <button type="button" className="btn btn-danger-ghost" onClick={() => setDialogue({ mode: "reject", demande: selection })}>
-                    <Icon name="x" size={16} /> Refuser
+                    <Icon name="x" size={16} /> {t("it.refuser")}
                   </button>
-                  <p className="hint">Matériel manquant ? Marquez-le « Indisponible », puis « Mettre en pause » avec le motif « Matériel indisponible » et une demande d’achat.</p>
+                  <p className="hint">{t("it.actionsAide")}</p>
                 </div>
               )}
 
               {selection.statut === "EN_PAUSE" && (
                 <div className="action-bar">
-                  <button type="button" className="btn btn-primary" disabled={envoi} onClick={() => passer("EN_COURS", "Traitement repris.")}>
-                    <Icon name="play" size={16} /> Reprendre le traitement
+                  <button type="button" className="btn btn-primary" disabled={envoi} onClick={() => passer("EN_COURS", t("it.reprise"))}>
+                    <Icon name="play" size={16} /> {t("it.reprendre")}
                   </button>
-                  <p className="hint">Quand le matériel est arrivé, marquez-le « Disponible » puis reprenez la demande.</p>
+                  <p className="hint">{t("it.reprendreAide")}</p>
                 </div>
               )}
 
               {selection.statut === "VALIDEE" && (
                 <fieldset className="fieldset">
-                  <legend>Activation du compte : accès accordés</legend>
+                  <legend>{t("it.activation")}</legend>
                   <p className="hint" id="it-acces-hint">
-                    Les accès cochés figureront dans le récapitulatif envoyé au manager, au RH et à l’employé.
+                    {t("it.activationAide")}
                   </p>
                   <ul className="check-grid" aria-describedby="it-acces-hint">
                     {ACCES_PROPOSES.map((a) => (
                       <li key={a}>
                         <label className="check-row">
                           <input type="checkbox" checked={accesChoisis.includes(a)} onChange={() => basculerAcces(a)} />
-                          <span>{a}</span>
+                          <span>{L.terme(a)}</span>
                         </label>
                       </li>
                     ))}
@@ -419,13 +423,13 @@ export default function ITWorkflow() {
                       disabled={envoi}
                       onClick={() => {
                         if (accesChoisis.length === 0) {
-                          announce("Cochez au moins un accès avant d’activer le compte.", "warn");
+                          announce(t("it.unAcces"), "warn");
                           return;
                         }
-                        passer("ACTIF", "Compte activé, récapitulatif envoyé au manager, au RH et à l’employé.", { accesAccordes: ACCES_PROPOSES.filter((a) => accesChoisis.includes(a)) });
+                        passer("ACTIF", t("it.activeOk"), { accesAccordes: ACCES_PROPOSES.filter((a) => accesChoisis.includes(a)) });
                       }}
                     >
-                      <Icon name="key" size={16} /> Activer le compte et envoyer le récapitulatif
+                      <Icon name="key" size={16} /> {t("it.activer")}
                     </button>
                   </div>
                 </fieldset>
@@ -436,12 +440,12 @@ export default function ITWorkflow() {
                   <Icon name={selection.depart.rappelEnvoye ? "bell" : "calendar"} size={18} />
                   <div>
                     <p>
-                      <b>Fermeture le {formatDate(selection.depart.dateFermeture)}</b> · conservation {LIBELLES_CONSERVATION[selection.depart.conservation]?.label} ({selection.depart.dureeConservationJours} jours) · rappel J-7{" "}
-                      {selection.depart.rappelEnvoye ? "envoyé" : "pas encore envoyé"}.
+                      <b>{t("it.fermetureLe", L.formatDate(selection.depart.dateFermeture))}</b>
+                      {t("it.fermetureDetail", L.conservation(selection.depart.conservation, "label"), selection.depart.dureeConservationJours, selection.depart.rappelEnvoye)}
                     </p>
                     {boite && (
                       <p>
-                        Boîte mail : <b>{boite.libelleEtatBoiteMail}</b>. {boite.annonce}
+                        {t("it.boite")}<b>{L.etatBoite(boite.etatBoiteMail) ?? boite.libelleEtatBoiteMail}</b>. {L.tr(boite.annonce)}
                       </p>
                     )}
                   </div>
@@ -452,19 +456,19 @@ export default function ITWorkflow() {
                 <div className="action-bar">
                   {confirmFermeture ? (
                     <>
-                      <button type="button" className="btn btn-danger" autoFocus disabled={envoi} onClick={() => passer("FERME", "Compte fermé, boîte mail passée en suivi.")}>
-                        Confirmer la fermeture maintenant
+                      <button type="button" className="btn btn-danger" autoFocus disabled={envoi} onClick={() => passer("FERME", t("it.fermeOk"))}>
+                        {t("it.confirmerFermeture")}
                       </button>
                       <button type="button" className="btn btn-ghost" onClick={() => setConfirmFermeture(false)}>
-                        Annuler
+                        {t("commun.annuler")}
                       </button>
                     </>
                   ) : (
                     <button type="button" className="btn btn-ghost" onClick={() => setConfirmFermeture(true)}>
-                      <Icon name="archive" size={16} /> Fermer le compte maintenant
+                      <Icon name="archive" size={16} /> {t("it.fermerMaintenant")}
                     </button>
                   )}
-                  <p className="hint">Sinon, la fermeture est automatique à la date prévue.</p>
+                  <p className="hint">{t("it.fermetureAuto")}</p>
                 </div>
               )}
 
