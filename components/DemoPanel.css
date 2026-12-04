@@ -1,0 +1,213 @@
+/*
+ * Panneau « Mode Démo » (membre 4) — reprend la charte FLOW (app/workflows/flow.css) :
+ * bleu nuit + crème · turquoise = action · orange = blocage / rappel.
+ * Tout est scopé sous .demo-flow : rien ne fuit vers le reste du site.
+ */
+.demo-flow-cadre {
+  /* Même largeur que la carte FLOW (<main class="mx-auto max-w-6xl">), collé au-dessus :
+     panneau + FLOW forment un seul bloc sur le fond bleu nuit de la page. */
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.demo-flow {
+  --night-950: #060f1a;
+  --night-900: #0a1828;
+  --night-800: #112438;
+  --on-night: #f6f1e7;
+  --on-night-2: rgba(246, 241, 231, 0.74);
+  --on-night-3: rgba(246, 241, 231, 0.6);
+  --night-line: rgba(246, 241, 231, 0.16);
+  --teal: #19b3a6;
+  --teal-light: #6fe0d5;
+  --block: #f07f1a;
+  --block-light: #ffb27a;
+  --font-display: var(--flow-font-display), Georgia, "Times New Roman", serif;
+  --font-body: var(--flow-font-body), system-ui, "Segoe UI", sans-serif;
+  --font-mono: var(--flow-font-mono), ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+
+  background: var(--night-900);
+  color: var(--on-night);
+  border-top: 3px solid var(--teal);
+  border-bottom: 1px solid var(--night-line);
+  padding: 18px clamp(16px, 3vw, 44px) 16px;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.demo-flow *,
+.demo-flow *::before,
+.demo-flow *::after {
+  box-sizing: border-box;
+}
+
+.demo-flow :focus-visible {
+  outline: 3px solid var(--teal-light);
+  outline-offset: 2px;
+}
+
+/* --- En-tête --- */
+.demo-flow .demo-entete {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.demo-flow .demo-eyebrow,
+.demo-flow .demo-label {
+  font: 500 10.5px var(--font-mono);
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--on-night-3);
+}
+
+.demo-flow .demo-eyebrow {
+  color: var(--teal-light);
+  letter-spacing: 2.4px;
+}
+
+.demo-flow .demo-titre {
+  margin: 0;
+  font: 700 24px/1.1 var(--font-display);
+  letter-spacing: -0.3px;
+}
+
+/* --- Rangée de contrôles --- */
+.demo-flow .demo-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 28px;
+}
+
+.demo-flow .demo-groupe {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-flow .demo-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- Boutons (copie de .btn / .btn-sm / .btn-on-dark de FLOW) --- */
+.demo-flow .demo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid rgba(246, 241, 231, 0.45);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--on-night);
+  font: 600 13px var(--font-body);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+}
+
+.demo-flow .demo-btn:hover {
+  background: rgba(246, 241, 231, 0.08);
+  border-color: rgba(246, 241, 231, 0.7);
+}
+
+.demo-flow .demo-btn:active {
+  transform: translateY(1px);
+}
+
+/* Écran affiché (aria-current), langue choisie (aria-pressed) ou action principale :
+   turquoise sur nuit (texte #060f1a sur #19b3a6 ≈ 8:1) */
+.demo-flow .demo-btn[aria-current="page"],
+.demo-flow .demo-btn[aria-pressed="true"],
+.demo-flow .demo-btn-action {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: var(--night-950);
+}
+
+.demo-flow .demo-btn[aria-current="page"]:hover,
+.demo-flow .demo-btn[aria-pressed="true"]:hover,
+.demo-flow .demo-btn-action:hover {
+  background: var(--teal-light);
+  border-color: var(--teal-light);
+}
+
+.demo-flow .demo-coche {
+  font-size: 12px;
+}
+
+.demo-flow .demo-date {
+  font-size: 13px;
+  color: var(--on-night-2);
+}
+
+.demo-flow .demo-date strong {
+  font: 500 13px var(--font-mono);
+  color: var(--on-night);
+}
+
+/* --- Rappels RGPD (orange = rappel / blocage) --- */
+.demo-flow .demo-rappels {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--night-line);
+}
+
+.demo-flow .demo-rappels h3 {
+  margin: 0;
+}
+
+.demo-flow .demo-rappels .demo-label {
+  color: var(--block-light);
+}
+
+.demo-flow .demo-vide {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--on-night-2);
+}
+
+.demo-flow .demo-liste {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.demo-flow .demo-rappel {
+  padding: 8px 12px;
+  border-left: 3px solid var(--block);
+  background: rgba(240, 127, 26, 0.12);
+  font-size: 13.5px;
+  color: var(--on-night);
+}
+
+.demo-flow .demo-rappel .demo-jours {
+  font: 500 13px var(--font-mono);
+  color: var(--block-light);
+}
+
+/* --- Annonce aria-live --- */
+.demo-flow .demo-annonce {
+  margin: 10px 0 0;
+  min-height: 1.5em;
+  font-size: 13px;
+  color: var(--teal-light);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-flow * {
+    transition-duration: 0.01ms !important;
+  }
+}

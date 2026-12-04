@@ -10,16 +10,16 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="fr" dir="ltr">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+      <body className="min-h-screen antialiased">
         <a
           href="#contenu"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-amber-400 focus:px-3 focus:py-2 focus:font-bold focus:text-black"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-[#6fe0d5] focus:px-3 focus:py-2 focus:font-bold focus:text-[#060f1a]"
         >
           Aller au contenu principal
         </a>
         <DemoProvider>
           <DemoPanel />
-          <main id="contenu" className="mx-auto max-w-6xl p-4">
+          <main id="contenu" className="mx-auto max-w-6xl">
             {children}
           </main>
         </DemoProvider>
