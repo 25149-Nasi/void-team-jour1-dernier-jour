@@ -84,7 +84,7 @@ await modifierDb((db) => {
   for (const n of db.notifications) if (n.destinataireId === ancienId) n.destinataireId = "u-employe";
   // Lucas a déjà terminé 2 étapes de son guide
   const guide = db.demandes.find((d) => d.id === d5.id).guide;
-  guide.etapesTerminees = { "premiere-connexion": new Date().toISOString(), securite: new Date().toISOString() };
+  guide.etapesTerminees = { dashboard: new Date().toISOString(), profil: new Date().toISOString() };
 });
 
 // On garde aussi une copie comme fichier de départ versionné (data/db.seed.json)

@@ -7,8 +7,10 @@ import { listerDemandes, creerDemande, traiterEcheances } from "@/lib/demandes";
 export const GET = routeApi(async ({ request, acteur }) => {
   // Les échéances (rappel J-7, fermeture, anonymisation) sont traitées automatiquement avant la lecture
   await traiterEcheances();
-  const statut = request.nextUrl.searchParams.get("statut") || undefined;
-  return listerDemandes(acteur, { statut });
+  const params = request.nextUrl.searchParams;
+  const statut = params.get("statut") || undefined;
+  const avecHistorique = ["1", "true"].includes(params.get("avecHistorique"));
+  return listerDemandes(acteur, { statut, avecHistorique });
 });
 
 export const POST = routeApi(
